@@ -34,13 +34,13 @@ Réponse avec source officielle
 | Structure du projet | ✅ Done | Dossiers, Git, GitHub |
 | Collecte des données | ✅ Done | 6 PDFs/DOC officiels |
 | Parsing des articles | ✅ Done | Parser v3, regex FR + AR |
-| Nettoyage JSON | ✅ Done | 4 025 articles propres |
-| Indexation ChromaDB | 🔄 À faire | BGE-M3 embeddings |
-| Guardrails (refus) | 🔄 À faire | Détecteur hors périmètre |
-| RAG Pipeline | 🔄 À faire | Retrieve + Generate |
-| Interface Streamlit | 🔄 À faire | Chat + Dashboard |
-| Jeu d'évaluation | 🔄 À faire | 40 questions benchmark |
-| Métriques RAG | 🔄 À faire | Recall@3, Fidélité, Refus |
+| Nettoyage JSON | ✅ Done | 4 450 articles propres |
+| Indexation ChromaDB | ✅ Done | BGE-M3 dense embeddings (Duo 1) |
+| Guardrails (refus) | ✅ Done | Détection hors périmètre bilingue FR/AR (Duo 1) |
+| RAG Pipeline | ✅ Done | Retrieve + Gemini/Groq avec sources (Duo 1) |
+| Interface Streamlit | 🔄 En cours | Chat + Dashboard (Duo 2) |
+| Jeu d'évaluation | 🔄 En cours | 40 questions benchmark (Duo 2) |
+| Métriques RAG | 🔄 En cours | Recall@3, Fidélité, Refus (Duo 2) |
 
 ---
 
@@ -65,11 +65,11 @@ moroccan-legal-chatbot/
 │   ├── parsing/
 │   │   └── parser.py           # ✅ Regex FR + AR, nettoyage, dédup
 │   ├── embedding/
-│   │   └── indexer.py          # 🔄 BGE-M3 → ChromaDB
+│   │   └── indexer.py          # ✅ BGE-M3 → ChromaDB (multi-thread CPU)
 │   ├── rag/
-│   │   └── pipeline.py         # 🔄 Retrieve + Generate
+│   │   └── pipeline.py         # ✅ Retrieve + Generate (Gemini / Groq)
 │   └── guardrails/
-│       └── detector.py         # 🔄 Détection hors périmètre
+│       └── detector.py         # ✅ Détection hors périmètre & refus poli
 ├── app/
 │   ├── main.py                 # 🔄 Streamlit entry point
 │   └── pages/
