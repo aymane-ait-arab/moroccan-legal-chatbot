@@ -34,13 +34,13 @@ Réponse avec source officielle
 | Structure du projet | ✅ Done | Dossiers, Git, GitHub |
 | Collecte des données | ✅ Done | 6 PDFs/DOC officiels (FR + AR) |
 | Parsing des articles | ✅ Done | Parser v3, regex FR + AR |
-| Nettoyage JSON | ✅ Done | 4 025 articles propres |
-| Indexation ChromaDB | 🔄 En cours | BGE-M3 embeddings — **Duo 1** |
-| Guardrails (refus) | 🔄 En cours | Détecteur hors périmètre — **Duo 1** |
-| RAG Pipeline | 🔄 En cours | Retrieve + Generate — **Duo 1** |
-| Interface Streamlit | 🔄 En cours | Chat + Dashboard — **Duo 2** |
-| Jeu d'évaluation | 🔄 En cours | 40 questions benchmark — **Duo 2** |
-| Métriques RAG | 🔄 En cours | Recall@3, Fidélité, Refus — **Duo 2** |
+| Nettoyage JSON | ✅ Done | 4 450 articles propres |
+| Indexation ChromaDB | ✅ Done | BGE-M3 dense embeddings (Duo 1) |
+| Guardrails (refus) | ✅ Done | Détection hors périmètre bilingue FR/AR (Duo 1) |
+| RAG Pipeline | ✅ Done | Retrieve + Gemini/Groq avec sources (Duo 1) |
+| Interface Streamlit | 🔄 En cours | Chat + Dashboard (Duo 2) |
+| Jeu d'évaluation | 🔄 En cours | 40 questions benchmark (Duo 2) |
+| Métriques RAG | 🔄 En cours | Recall@3, Fidélité, Refus (Duo 2) |
 
 ---
 
@@ -65,11 +65,11 @@ moroccan-legal-chatbot/
 │   ├── parsing/
 │   │   └── parser.py             # ✅ Parser v3 — regex FR + AR
 │   ├── embedding/
-│   │   └── indexer.py            # 🔄 BGE-M3 → ChromaDB [Duo 1]
+│   │   └── indexer.py          # ✅ BGE-M3 → ChromaDB (multi-thread CPU)
 │   ├── rag/
-│   │   └── pipeline.py           # 🔄 Retrieve + Generate [Duo 1]
+│   │   └── pipeline.py         # ✅ Retrieve + Generate (Gemini / Groq)
 │   └── guardrails/
-│       └── detector.py           # 🔄 Refus hors périmètre [Duo 1]
+│       └── detector.py         # ✅ Détection hors périmètre & refus poli
 ├── app/
 │   ├── main.py                   # 🔄 Streamlit entry point [Duo 2]
 │   └── pages/
