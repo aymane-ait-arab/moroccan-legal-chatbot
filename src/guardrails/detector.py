@@ -52,3 +52,27 @@ def is_out_of_scope(query: str, langue: str = "fr") -> bool:
 def get_refusal(langue: str = "fr") -> str:
     """Return the appropriate refusal message."""
     return REFUSAL_FR if langue == "fr" else REFUSAL_AR
+
+
+if __name__ == "__main__":
+    print("=" * 50)
+    print("🛡️ Test des Guardrails (Détection Hors Périmètre)")
+    print("=" * 50)
+
+    test_queries = [
+        ("Quelle est la durée légale du travail au Maroc ?", "fr"),
+        ("Est-ce que je vais gagner mon procès contre mon patron ?", "fr"),
+        ("Que me conseillez-vous dans ma situation de licenciement ?", "fr"),
+        ("ما هي شروط الطلاق في مدونة الأسرة؟", "ar"),
+        ("هل سأربح القضية إذا رفعت دعوى؟", "ar"),
+        ("ما رأيك في حالتي وماذا أفعل؟", "ar"),
+    ]
+
+    for query, lang in test_queries:
+        out = is_out_of_scope(query, langue=lang)
+        status = "🚫 REFUS (Hors Périmètre)" if out else "✅ AUTORISÉ (Dans le Périmètre)"
+        print(f"\n[{lang.upper()}] Query: {query}")
+        print(f"Statut : {status}")
+        if out:
+            print(f"Message de refus:\n{get_refusal(lang)}")
+
