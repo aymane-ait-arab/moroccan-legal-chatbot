@@ -1,11 +1,11 @@
 # ⚖️ Moroccan Legal Chatbot — RAG System
 
 A bilingual (FR/AR) RAG-powered chatbot for Moroccan law, covering:
-- 📘 **Code du Travail** (Loi 65-99) — 586 FR + 164 AR articles
-- 👨‍👩‍👧 **Moudawana** (Dahir 1-04-22) — 399 FR + 397 AR articles
-- ⚖️ **Dahir des Obligations et Contrats (DOC)** — 1 240 FR + 1 239 AR articles
+- 📘 **Code du Travail** (Loi 65-99) — 588 FR + 589 AR articles
+- 👨‍👩‍👧 **Moudawana** (Dahir 1-04-22) — 400 FR + 397 AR articles
+- ⚖️ **Dahir des Obligations et Contrats (DOC)** — 1 308 FR + 1 238 AR articles
 
-> **Total : 4 025 articles parsés et prêts pour l'indexation vectorielle.**
+> **Total : 4 520 articles parsés et prêts pour l'indexation vectorielle.**
 
 ---
 
@@ -34,7 +34,7 @@ Réponse JSON : { "response", "sources", "guardrail_triggered" }
 | Structure du projet | ✅ Done | Dossiers, Git, GitHub |
 | Collecte des données | ✅ Done | 6 PDFs officiels (FR + AR) |
 | Parsing des articles | ✅ Done | Parser FR + AR |
-| Nettoyage JSON | ✅ Done | 4 025 articles dans `data/processed/` |
+| | Nettoyage JSON | ✅ Done | 4 520 articles propres dans `data/processed/` |
 | Indexation ChromaDB | ✅ Done | BGE-M3 embeddings + reprise auto (`feature/backend` mergé sur `main`, PR #1) |
 | Guardrails (refus) | ✅ Done | Détecteur hors périmètre FR/AR intégré au pipeline (Duo 1) |
 | RAG Pipeline | ✅ Done | `RAGPipeline` complet avec Gemini + fallback Groq (Duo 1) |
@@ -53,13 +53,13 @@ moroccan-legal-chatbot/
 │   │   ├── code_travail/
 │   │   ├── moudawana/
 │   │   └── doc/
-│   ├── processed/                # ✅ 6 fichiers JSON — 4 025 articles
-│   │   ├── code_travail_fr.json  (586 articles)
-│   │   ├── code_travail_ar.json  (164 articles)
-│   │   ├── moudawana_fr.json     (399 articles)
+│   ├── processed/                # ✅ 6 fichiers JSON — 4 520 articles
+│   │   ├── code_travail_fr.json  (588 articles)
+│   │   ├── code_travail_ar.json  (589 articles)
+│   │   ├── moudawana_fr.json     (400 articles)
 │   │   ├── moudawana_ar.json     (397 articles)
-│   │   ├── doc_fr.json           (1 240 articles)
-│   │   └── doc_ar.json           (1 239 articles)
+│   │   ├── doc_fr.json           (1 308 articles)
+│   │   └── doc_ar.json           (1 238 articles)
 │   └── vectorstore/              # ChromaDB local (non versionné — à générer localement)
 ├── src/
 │   ├── parsing/
@@ -146,7 +146,7 @@ Exécutez ces 4 vérifications depuis la racine du projet pour confirmer que tou
 ```bash
 python -c "import os, chromadb; from dotenv import load_dotenv; load_dotenv(); print('GEMINI:', bool(os.getenv('GEMINI_API_KEY')), '| GROQ:', bool(os.getenv('GROQ_API_KEY'))); c = chromadb.PersistentClient(os.getenv('CHROMA_DB_PATH', './data/vectorstore')); print('Articles indexés:', c.get_collection('moroccan_law').count())"
 ```
-> Résultat attendu : clés à `True` et `Articles indexés` > 0 (4 025 articles avec les JSONs du repo).
+> Résultat attendu : clés à `True` et `Articles indexés` > 0 (4 520 articles avec les JSONs du repo).
 
 ### 2. Tester les Guardrails (détection hors périmètre)
 ```bash
