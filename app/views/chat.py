@@ -1,6 +1,7 @@
-"""Chat page — Interface bilingue FR/AR (mode simulé avant branchement RAG)."""
+"""Chat page — Interface bilingue FR/AR (branché sur le vrai RAGPipeline)."""
 import time
 import streamlit as st
+from src.rag.pipeline import RAGPipeline
 
 AVAILABLE_LAWS = ["Code du Travail", "Moudawana", "DOC"]
 
@@ -27,7 +28,6 @@ UI_TEXT = {
             "⚠️ Cet assistant fournit des informations juridiques générales basées sur "
             "les textes officiels marocains. Il ne remplace pas l'avis d'un avocat."
         ),
-        "mode_notice": "🧪 Mode démonstration (données simulées) — connexion au moteur RAG à l'étape suivante.",
     },
     "ar": {
         "title": "💬 المساعد القانوني المغربي",
@@ -51,7 +51,6 @@ UI_TEXT = {
             "⚠️ يقدم هذا المساعد معلومات قانونية عامة مستندة إلى النصوص الرسمية المغربية، "
             "ولا يُغني عن استشارة محامٍ مختص."
         ),
-        "mode_notice": "🧪 وضع العرض التجريبي (بيانات محاكاة) — سيتم ربط محرك RAG في المرحلة القادمة.",
     },
 }
 
@@ -74,87 +73,54 @@ def _apply_rtl_css(is_arabic: bool) -> None:
     )
 
 
-def _mock_rag_answer(query: str, lois: list[str] | None, langue: str) -> dict:
-    """
-    Simule exactement le contrat de retour de `RAGPipeline.answer()`.
-    Cette fonction sera remplacée par le vrai appel backend à l'Étape 3.
-    """
-    time.sleep(1.2)  # Simule le temps de réponse réel d'un LLM
+@st.cache_resource(show_spinner=False)
+def _get_pipeline() -> RAGPipeline:
+    """Load RAGPipeline once per server process (no spinner here to avoid cache-replay warnings)."""
+    return RAGPipeline()
 
-    lowered = query.lower()
-    guardrail_keywords = ("procès", "gagner", "avocat", "قضيتي", "سأربح", "محامي")
-    if any(word in lowered for word in guardrail_keywords):
-        refusal = (
-            "Je ne peux pas fournir de conseil juridique personnalisé ni prédire l'issue d'un procès. "
-            "Je peux uniquement vous informer sur le contenu général des lois marocaines."
+
+def _get_rag_answer(query: str, lois: list[str] | None, langue: str) -> dict:
+    """
+    Call the real RAGPipeline.answer() with bilingual error handling.
+    Returns the same dict shape: {response, sources, guardrail_triggered}.
+    """
+    # 1) Initialize pipeline (with bilingual spinner, outside cache)
+    try:
+        spinner_msg = (
+            "🔄 Chargement du moteur RAG (embedding BAAI/bge-m3)..."
             if langue == "fr"
-            else "لا يمكنني تقديم استشارة قانونية شخصية أو التنبؤ بنتيجة قضية معينة. "
-            "يمكنني فقط تقديم معلومات عامة حول النصوص القانونية المغربية."
+            else "🔄 جاري تحميل محرك البحث القانوني (نموذج BAAI/bge-m3)..."
         )
-        return {
-            "response": refusal,
-            "sources": [],
-            "guardrail_triggered": True,
-        }
+        with st.spinner(spinner_msg):
+            pipeline = _get_pipeline()
+    except Exception as e:
+        # Initialization failure: missing vectorstore, model load error, etc.
+        err = (
+            "❌ Impossible d'initialiser le moteur RAG.\n"
+            f"Détail technique : {e}\n\n"
+            "Vérifiez que `data/vectorstore/` existe et contient l'index ChromaDB."
+            if langue == "fr"
+            else "❌ تعذر تهيئة محرك البحث القانوني (RAG).\n"
+            f"تفاصيل تقنية: {e}\n\n"
+            "تأكد من وجود مجلد data/vectorstore/ وفهرس ChromaDB."
+        )
+        return {"response": err, "sources": [], "guardrail_triggered": False}
 
-    active_law = lois[0] if lois else "Code du Travail"
-
-    if langue == "ar":
-        return {
-            "response": (
-                "وفقاً **لمدونة الشغل (المادة 231)**، يستحق كل أجير قضى ستة أشهر من الشغل المتصل "
-                "عطلة سنوية مؤدى عنها، تُحدد مدتها في يوم ونصف يوم من أيام الشغل الفعلي عن كل شهر من الشغل.\n\n"
-                "- **الحد الأدنى:** يوم ونصف عن كل شهر.\n"
-                "- **الأقدمية:** تُضاف أيام إضافية حسب سنوات الأقدمية (المادة 232)."
-            ),
-            "sources": [
-                {
-                    "loi": active_law,
-                    "article": "المادة 231",
-                    "langue": "ar",
-                    "domaine": "العطلة السنوية",
-                    "texte": "يستحق كل أجير، بعد ستة أشهر من الشغل المتصل في نفس المقاولة أو لدى نفس المشغل، عطلة سنوية مؤدى عنها...",
-                    "score": 0.89,
-                },
-                {
-                    "loi": active_law,
-                    "article": "المادة 232",
-                    "langue": "ar",
-                    "domaine": "الأقدمية",
-                    "texte": "تضاف إلى مدة العطلة السنوية المؤدى عنها مدة يوم ونصف عن كل فترة شغل كاملة مدتها خمس سنوات متصلة أو غير متصلة.",
-                    "score": 0.81,
-                },
-            ],
-            "guardrail_triggered": False,
-        }
-
-    return {
-        "response": (
-            "Selon le **Code du Travail (Article 231)**, tout salarié a droit, après six mois de service "
-            "continu dans la même entreprise, à un congé annuel payé.\n\n"
-            "- **Durée de base :** 1,5 jour de travail effectif par mois de service.\n"
-            "- **Ancienneté :** majoration d'un jour et demi par tranche de 5 années de service (Article 232)."
-        ),
-        "sources": [
-            {
-                "loi": active_law,
-                "article": "Article 231",
-                "langue": "fr",
-                "domaine": "Congé annuel payé",
-                "texte": "Sauf dispositions plus favorables du contrat de travail, de la convention collective ou du règlement intérieur, tout salarié a droit, après six mois de service continu, à un congé annuel payé...",
-                "score": 0.91,
-            },
-            {
-                "loi": active_law,
-                "article": "Article 232",
-                "langue": "fr",
-                "domaine": "Ancienneté",
-                "texte": "La durée du congé annuel payé est augmentée à raison d'un jour et demi de travail effectif par période entière, continue ou non, de cinq années de service.",
-                "score": 0.83,
-            },
-        ],
-        "guardrail_triggered": False,
-    }
+    # 2) Run the full RAG pipeline (broad exception catch)
+    try:
+        return pipeline.answer(query=query, lois=lois, langue=langue)
+    except Exception as e:
+        # Runtime LLM error (both Gemini & Groq failed, or any other exception)
+        err = (
+            "⚠️ Erreur lors de la génération de la réponse (LLM indisponible).\n"
+            f"Détail : {e}\n\n"
+            "Veuillez réessayer dans un instant."
+            if langue == "fr"
+            else "⚠️ حدث خطأ أثناء توليد الإجابة (نموذج اللغة غير متاح حالياً).\n"
+            f"التفاصيل: {e}\n\n"
+            "يرجى المحاولة مرة أخرى بعد قليل."
+        )
+        return {"response": err, "sources": [], "guardrail_triggered": False}
 
 
 def _render_sources(sources: list[dict], t: dict) -> None:
@@ -222,7 +188,6 @@ def render_chat() -> None:
 
     st.title(t["title"])
     st.caption(t["caption"])
-    st.info(t["mode_notice"])
 
     if not lois:
         st.caption(t["laws_empty_hint"])
@@ -259,7 +224,7 @@ def render_chat() -> None:
         with st.chat_message("assistant"):
             with st.spinner(t["spinner"]):
                 selected_lois = lois if lois else None
-                result = _mock_rag_answer(
+                result = _get_rag_answer(
                     query=prompt,
                     lois=selected_lois,
                     langue=lang_code,
