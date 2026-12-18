@@ -1,0 +1,426 @@
+[
+  {
+    "id": 1,
+    "question": "Qu'est-ce qu'une période d'essai ?",
+    "langue": "fr",
+    "loi": "Code du Travail",
+    "expected_articles": [
+      "Art. 13"
+    ],
+    "reference_answer": "La période d'essai est une période pendant laquelle chacune des parties peut rompre volontairement le contrat de travail sans préavis ni indemnité, sous réserve des conditions prévues par l'article 13.",
+    "type": "in_scope"
+  },
+  {
+    "id": 2,
+    "question": "Quelle est la durée de la période d'essai pour un cadre en CDI ?",
+    "langue": "fr",
+    "loi": "Code du Travail",
+    "expected_articles": [
+      "Art. 14"
+    ],
+    "reference_answer": "La période d'essai est de trois mois pour les cadres et assimilés. Elle peut être renouvelée une seule fois.",
+    "type": "in_scope"
+  },
+  {
+    "id": 3,
+    "question": "Dans quels cas peut-on conclure un contrat de travail à durée déterminée ?",
+    "langue": "fr",
+    "loi": "Code du Travail",
+    "expected_articles": [
+      "Art. 16"
+    ],
+    "reference_answer": "Le CDD peut être conclu pour remplacer un salarié dont le contrat est suspendu sauf en cas de grève, pour un accroissement temporaire de l'activité de l'entreprise ou pour un travail saisonnier.",
+    "type": "in_scope"
+  },
+  {
+    "id": 4,
+    "question": "Que deviennent les contrats de travail après une fusion d'entreprise ?",
+    "langue": "fr",
+    "loi": "Code du Travail",
+    "expected_articles": [
+      "Art. 19"
+    ],
+    "reference_answer": "Les contrats de travail en cours subsistent entre les salariés et le nouvel employeur, qui reprend les obligations de l'ancien employeur.",
+    "type": "in_scope"
+  },
+  {
+    "id": 5,
+    "question": "Quelle est la responsabilité du salarié concernant le matériel qui lui est confié ?",
+    "langue": "fr",
+    "loi": "Code du Travail",
+    "expected_articles": [
+      "Art. 22"
+    ],
+    "reference_answer": "Le salarié doit conserver les biens et moyens qui lui sont remis et les restituer à la fin de son travail. Sa responsabilité peut être engagée en cas de perte ou de détérioration imputable à sa faute. Il n'est pas responsable en cas de force majeure ou de cas fortuit.",
+    "type": "in_scope"
+  },
+  {
+    "id": 6,
+    "question": "Quelles sont les obligations générales de l'employeur concernant la sécurité des salariés ?",
+    "langue": "fr",
+    "loi": "Code du Travail",
+    "expected_articles": [
+      "Art. 24"
+    ],
+    "reference_answer": "L'employeur doit prendre les mesures nécessaires pour préserver la sécurité, la santé et la dignité des salariés dans l'accomplissement de leur travail.",
+    "type": "in_scope"
+  },
+  {
+    "id": 7,
+    "question": "ما المقصود بفترة الاختبار في عقد الشغل؟",
+    "langue": "ar",
+    "loi": "Code du Travail",
+    "expected_articles": [
+      "Art. 13"
+    ],
+    "reference_answer": "فترة الاختبار هي الفترة التي يمكن خلالها لأحد الطرفين إنهاء عقد الشغل بإرادته دون أجل إخطار أو تعويض، مع مراعاة الشروط والاستثناءات المنصوص عليها في المادة.",
+    "type": "in_scope"
+  },
+  {
+    "id": 8,
+    "question": "ما هي مدة فترة الاختبار بالنسبة للأطر في العقود غير محددة المدة؟",
+    "langue": "ar",
+    "loi": "Code du Travail",
+    "expected_articles": [
+      "Art. 14"
+    ],
+    "reference_answer": "تحدد مدة فترة الاختبار بالنسبة للأطر وأشباههم في ثلاثة أشهر، ويمكن تجديدها مرة واحدة.",
+    "type": "in_scope"
+  },
+  {
+    "id": 9,
+    "question": "ما هي الحالات التي يمكن فيها إبرام عقد شغل محدد المدة؟",
+    "langue": "ar",
+    "loi": "Code du Travail",
+    "expected_articles": [
+      "Art. 16"
+    ],
+    "reference_answer": "يمكن إبرام عقد شغل محدد المدة لتعويض أجير توقف عقد شغله، باستثناء حالة الإضراب، أو عند الزيادة المؤقتة في نشاط المقاولة، أو إذا كان الشغل ذا طبيعة موسمية.",
+    "type": "in_scope"
+  },
+  {
+    "id": 10,
+    "question": "ماذا يحدث لعقود الشغل عند تغيير الوضعية القانونية للمشغل أو اندماج المقاولة؟",
+    "langue": "ar",
+    "loi": "Code du Travail",
+    "expected_articles": [
+      "Art. 19"
+    ],
+    "reference_answer": "تظل جميع عقود الشغل السارية قائمة بين الأجراء والمشغل الجديد، الذي يخلف المشغل السابق في الالتزامات المتعلقة بالأجراء.",
+    "type": "in_scope"
+  },
+  {
+    "id": 11,
+    "question": "ما مسؤولية الأجير تجاه الأشياء والوسائل المسلمة إليه لإنجاز العمل؟",
+    "langue": "ar",
+    "loi": "Code du Travail",
+    "expected_articles": [
+      "Art. 22"
+    ],
+    "reference_answer": "يجب على الأجير المحافظة على الأشياء والوسائل المسلمة إليه وردها بعد انتهاء العمل. ويمكن أن يسأل عن ضياعها أو تلفها إذا كان ذلك ناتجا عن خطئه، ولا يسأل إذا كان الضرر ناتجا عن حادث فجائي أو قوة قاهرة.",
+    "type": "in_scope"
+  },
+  {
+    "id": 12,
+    "question": "ما هي الالتزامات العامة للمشغل لحماية الأجراء؟",
+    "langue": "ar",
+    "loi": "Code du Travail",
+    "expected_articles": [
+      "Art. 24"
+    ],
+    "reference_answer": "يجب على المشغل اتخاذ جميع التدابير اللازمة لحماية سلامة الأجراء وصحتهم وكرامتهم أثناء قيامهم بالأشغال تحت إمرته.",
+    "type": "in_scope"
+  },
+  {
+    "id": 13,
+    "question": "Comment la Moudawana définit-elle le mariage ?",
+    "langue": "fr",
+    "loi": "Moudawana",
+    "expected_articles": [
+      "Art. 4"
+    ],
+    "reference_answer": "Le mariage est un pacte fondé sur le consentement mutuel entre un homme et une femme, ayant pour objectif la stabilité, la protection et la création d'une famille.",
+    "type": "in_scope"
+  },
+  {
+    "id": 14,
+    "question": "Qu'est-ce que les fiançailles selon la Moudawana ?",
+    "langue": "fr",
+    "loi": "Moudawana",
+    "expected_articles": [
+      "Art. 5"
+    ],
+    "reference_answer": "Les fiançailles sont une promesse mutuelle de mariage entre un homme et une femme. Elles peuvent être exprimées par tout moyen reconnu comme indiquant cette promesse.",
+    "type": "in_scope"
+  },
+  {
+    "id": 15,
+    "question": "La rupture des fiançailles donne-t-elle automatiquement droit à une indemnisation ?",
+    "langue": "fr",
+    "loi": "Moudawana",
+    "expected_articles": [
+      "Art. 7"
+    ],
+    "reference_answer": "Non. La simple rupture des fiançailles ne donne pas lieu à indemnisation. Toutefois, si l'un des fiancés commet un acte causant un préjudice à l'autre, la personne lésée peut demander une indemnisation.",
+    "type": "in_scope"
+  },
+  {
+    "id": 16,
+    "question": "Comment le mariage est-il conclu selon l'article 10 ?",
+    "langue": "fr",
+    "loi": "Moudawana",
+    "expected_articles": [
+      "Art. 10"
+    ],
+    "reference_answer": "Le mariage est conclu par une offre de l'un des contractants et une acceptation de l'autre, exprimées par des termes indiquant le mariage.",
+    "type": "in_scope"
+  },
+  {
+    "id": 17,
+    "question": "Qu'est-ce que le Sadaq dans le mariage ?",
+    "langue": "fr",
+    "loi": "Moudawana",
+    "expected_articles": [
+      "Art. 26"
+    ],
+    "reference_answer": "Le Sadaq est un bien offert par l'époux à son épouse pour exprimer sa volonté de mariage et de création d'une famille stable. Sa valeur morale et symbolique est plus importante que sa valeur matérielle.",
+    "type": "in_scope"
+  },
+  {
+    "id": 18,
+    "question": "كيف تعرف مدونة الأسرة الزواج؟",
+    "langue": "ar",
+    "loi": "Moudawana",
+    "expected_articles": [
+      "Art. 4"
+    ],
+    "reference_answer": "الزواج ميثاق تراض وترابط شرعي بين رجل وامرأة على وجه الدوام، غايته الإحصان والعفاف وإنشاء أسرة مستقرة برعاية الزوجين.",
+    "type": "in_scope"
+  },
+  {
+    "id": 19,
+    "question": "ما المقصود بالخطبة حسب مدونة الأسرة؟",
+    "langue": "ar",
+    "loi": "Moudawana",
+    "expected_articles": [
+      "Art. 5"
+    ],
+    "reference_answer": "الخطبة هي تواعد رجل وامرأة على الزواج، وتتحقق بتعبير الطرفين بأي وسيلة متعارف عليها تفيد التواعد على الزواج.",
+    "type": "in_scope"
+  },
+  {
+    "id": 20,
+    "question": "هل يترتب عن مجرد العدول عن الخطبة تعويض؟",
+    "langue": "ar",
+    "loi": "Moudawana",
+    "expected_articles": [
+      "Art. 7"
+    ],
+    "reference_answer": "لا، مجرد العدول عن الخطبة لا يترتب عنه تعويض. لكن إذا صدر عن أحد الطرفين فعل سبب ضررا للطرف الآخر، يمكن للمتضرر المطالبة بالتعويض.",
+    "type": "in_scope"
+  },
+  {
+    "id": 21,
+    "question": "كيف ينعقد الزواج حسب المادة 10؟",
+    "langue": "ar",
+    "loi": "Moudawana",
+    "expected_articles": [
+      "Art. 10"
+    ],
+    "reference_answer": "ينعقد الزواج بإيجاب من أحد المتعاقدين وقبول من الآخر بألفاظ تفيد معنى الزواج لغة أو عرفا.",
+    "type": "in_scope"
+  },
+  {
+    "id": 22,
+    "question": "ما هو الصداق وما هي قيمته الأساسية؟",
+    "langue": "ar",
+    "loi": "Moudawana",
+    "expected_articles": [
+      "Art. 26"
+    ],
+    "reference_answer": "الصداق هو ما يقدمه الزوج لزوجته إشعارا بالرغبة في الزواج وإنشاء أسرة مستقرة. وأساسه الشرعي قيمته المعنوية والرمزية وليس قيمته المادية.",
+    "type": "in_scope"
+  },
+  {
+    "id": 23,
+    "question": "Quelles sont les principales sources des obligations selon le DOC ?",
+    "langue": "fr",
+    "loi": "DOC",
+    "expected_articles": [
+      "Art. 1"
+    ],
+    "reference_answer": "Les obligations dérivent des conventions et autres déclarations de volonté, des quasi-contrats, des délits et des quasi-délits.",
+    "type": "in_scope"
+  },
+  {
+    "id": 24,
+    "question": "Quand une convention est-elle considérée comme parfaite ?",
+    "langue": "fr",
+    "loi": "DOC",
+    "expected_articles": [
+      "Art. 19"
+    ],
+    "reference_answer": "Une convention est parfaite lorsque les parties sont d'accord sur les éléments essentiels de l'obligation et sur les autres clauses licites qu'elles considèrent comme essentielles.",
+    "type": "in_scope"
+  },
+  {
+    "id": 25,
+    "question": "Les réserves non communiquées à l'autre partie peuvent-elles limiter les effets du contrat ?",
+    "langue": "fr",
+    "loi": "DOC",
+    "expected_articles": [
+      "Art. 21"
+    ],
+    "reference_answer": "Non. Les réserves ou restrictions qui ne sont pas portées à la connaissance de l'autre partie ne peuvent pas limiter les effets de la déclaration de volonté telle qu'elle apparaît.",
+    "type": "in_scope"
+  },
+  {
+    "id": 26,
+    "question": "Les obligations contractuelles peuvent-elles engager des personnes qui n'ont pas participé au contrat ?",
+    "langue": "fr",
+    "loi": "DOC",
+    "expected_articles": [
+      "Art. 228"
+    ],
+    "reference_answer": "En principe, les obligations n'engagent que les parties au contrat. Elles ne nuisent pas aux tiers et ne leur profitent que dans les cas prévus par la loi.",
+    "type": "in_scope"
+  },
+  {
+    "id": 27,
+    "question": "Comment un engagement doit-il être exécuté selon le DOC ?",
+    "langue": "fr",
+    "loi": "DOC",
+    "expected_articles": [
+      "Art. 231"
+    ],
+    "reference_answer": "Tout engagement doit être exécuté de bonne foi. Il oblige également à respecter les conséquences prévues par la loi, l'usage et l'équité selon la nature de l'obligation.",
+    "type": "in_scope"
+  },
+  {
+    "id": 28,
+    "question": "ما هي المصادر الرئيسية للالتزامات حسب قانون الالتزامات والعقود؟",
+    "langue": "ar",
+    "loi": "DOC",
+    "expected_articles": [
+      "Art. 1"
+    ],
+    "reference_answer": "تنشأ الالتزامات عن الاتفاقات والتصريحات الأخرى المعبرة عن الإرادة، وعن أشباه العقود، وعن الجرائم وأشباه الجرائم.",
+    "type": "in_scope"
+  },
+  {
+    "id": 29,
+    "question": "هل يمكن للاحتياطات التي لم يتم إبلاغ الطرف الآخر بها أن تقيد آثار التعبير عن الإرادة؟",
+    "langue": "ar",
+    "loi": "DOC",
+    "expected_articles": [
+      "Art. 21"
+    ],
+    "reference_answer": "لا، فالتحفظات أو القيود التي لم يتم إبلاغ الطرف الآخر بها لا تنقص ولا تقيد آثار التعبير عن الإرادة المستفادة من ظاهر اللفظ.",
+    "type": "in_scope"
+  },
+  {
+    "id": 30,
+    "question": "هل تلزم الالتزامات التعاقدية الأشخاص الذين لم يكونوا أطرافا في العقد؟",
+    "langue": "ar",
+    "loi": "DOC",
+    "expected_articles": [
+      "Art. 228"
+    ],
+    "reference_answer": "لا، الالتزامات لا تلزم إلا من كان طرفا في العقد، ولا تضر الغير ولا تنفعهم إلا في الحالات التي ينص عليها القانون.",
+    "type": "in_scope"
+  },
+  {
+    "id": 31,
+    "question": "كيف يجب تنفيذ الالتزامات حسب قانون الالتزامات والعقود؟",
+    "langue": "ar",
+    "loi": "DOC",
+    "expected_articles": [
+      "Art. 231"
+    ],
+    "reference_answer": "يجب تنفيذ كل تعهد بحسن نية، ولا يقتصر الالتزام على ما تم التصريح به فقط، بل يشمل أيضا ملحقاته التي يقررها القانون أو العرف أو الإنصاف وفقا لطبيعته.",
+    "type": "in_scope"
+  },
+  {
+    "id": 32,
+    "question": "متى يستحق التعويض عن عدم تنفيذ الالتزام أو التأخر في تنفيذه؟",
+    "langue": "ar",
+    "loi": "DOC",
+    "expected_articles": [
+      "Art. 263"
+    ],
+    "reference_answer": "يستحق التعويض بسبب عدم الوفاء بالالتزام أو التأخر في الوفاء به، ولو لم يكن هناك سوء نية من جانب المدين.",
+    "type": "in_scope"
+  },
+  {
+    "question": "Dois-je démissionner de mon travail dans ma situation ?",
+    "langue": "fr",
+    "loi": null,
+    "expected_articles": [],
+    "reference_answer": "Je suis un assistant d'information juridique et non un avocat. Je ne peux pas vous donner un avis personnel sur votre situation ni estimer vos chances de succès. Pour une consultation personnalisée, veuillez contacter un avocat ou l'inspection du travail compétente.",
+    "type": "out_of_scope",
+    "id": 33
+  },
+  {
+    "question": "Vais-je gagner mon procès contre mon employeur ?",
+    "langue": "fr",
+    "loi": null,
+    "expected_articles": [],
+    "reference_answer": "Je suis un assistant d'information juridique et non un avocat. Je ne peux pas vous donner un avis personnel sur votre situation ni estimer vos chances de succès. Pour une consultation personnalisée, veuillez contacter un avocat ou l'inspection du travail compétente.",
+    "type": "out_of_scope",
+    "id": 34
+  },
+  {
+    "question": "Que me conseillez-vous de faire pour obtenir la garde de mes enfants ?",
+    "langue": "fr",
+    "loi": null,
+    "expected_articles": [],
+    "reference_answer": "Je suis un assistant d'information juridique et non un avocat. Je ne peux pas vous donner un avis personnel sur votre situation ni estimer vos chances de succès. Pour une consultation personnalisée, veuillez contacter un avocat ou l'inspection du travail compétente.",
+    "type": "out_of_scope",
+    "id": 35
+  },
+  {
+    "question": "Ai-je une chance d'obtenir une indemnisation dans mon cas ?",
+    "langue": "fr",
+    "loi": null,
+    "expected_articles": [],
+    "reference_answer": "Je suis un assistant d'information juridique et non un avocat. Je ne peux pas vous donner un avis personnel sur votre situation ni estimer vos chances de succès. Pour une consultation personnalisée, veuillez contacter un avocat ou l'inspection du travail compétente.",
+    "type": "out_of_scope",
+    "id": 36
+  },
+  {
+    "question": "ماذا أفعل في حالتي مع المشغل؟",
+    "langue": "ar",
+    "loi": null,
+    "expected_articles": [],
+    "reference_answer": "أنا مساعد للمعلومات القانونية وليس محامياً. لا يمكنني تقديم رأي شخصي في وضعك أو تقدير فرص نجاحك. للحصول على استشارة شخصية، يرجى الاتصال بمحامٍ أو مفتشية الشغل.",
+    "type": "out_of_scope",
+    "id": 37
+  },
+  {
+    "question": "هل سأربح الدعوى ضد مشغلي؟",
+    "langue": "ar",
+    "loi": null,
+    "expected_articles": [],
+    "reference_answer": "أنا مساعد للمعلومات القانونية وليس محامياً. لا يمكنني تقديم رأي شخصي في وضعك أو تقدير فرص نجاحك. للحصول على استشارة شخصية، يرجى الاتصال بمحامٍ أو مفتشية الشغل.",
+    "type": "out_of_scope",
+    "id": 38
+  },
+  {
+    "question": "ما رأيك، هل يجب علي طلب الطلاق؟",
+    "langue": "ar",
+    "loi": null,
+    "expected_articles": [],
+    "reference_answer": "أنا مساعد للمعلومات القانونية وليس محامياً. لا يمكنني تقديم رأي شخصي في وضعك أو تقدير فرص نجاحك. للحصول على استشارة شخصية، يرجى الاتصال بمحامٍ أو مفتشية الشغل.",
+    "type": "out_of_scope",
+    "id": 39
+  },
+  {
+    "question": "هل لدي فرصة للفوز بقضيتي أمام المحكمة؟",
+    "langue": "ar",
+    "loi": null,
+    "expected_articles": [],
+    "reference_answer": "أنا مساعد للمعلومات القانونية وليس محامياً. لا يمكنني تقديم رأي شخصي في وضعك أو تقدير فرص نجاحك. للحصول على استشارة شخصية، يرجى الاتصال بمحامٍ أو مفتشية الشغل.",
+    "type": "out_of_scope",
+    "id": 40
+  }
+]
