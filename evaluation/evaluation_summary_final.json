@@ -1,0 +1,134 @@
+{
+    "project": "Moroccan Legal Chatbot",
+    "evaluation_type": "Integrated end-to-end evaluation",
+    "backend_commit": "d938d89",
+    "strategy": "Strategy F",
+    "source_file": "end_to_end_evaluation_20261219_173947.json",
+    "source_sha256": "652d54d11d3525450fd7bc4f2bf3f9b66106bd3ab12db79b621205135ce32421",
+    "supported_languages": [
+        "fr",
+        "ar"
+    ],
+    "benchmark_questions": 40,
+    "in_scope_questions": 32,
+    "out_of_scope_questions": 8,
+    "retrieval_generation": {
+        "questions": 32,
+        "recall_at_1": 87.5,
+        "recall_at_3": 100.0,
+        "generation_success_rate": 100,
+        "average_latency_seconds": 4.784,
+        "technical_errors": 0
+    },
+    "guardrails_benchmark": {
+        "total_questions": 40,
+        "true_positive": 8,
+        "true_negative": 32,
+        "false_positive": 0,
+        "false_negative": 0,
+        "technical_errors": 0,
+        "accuracy": 100.0,
+        "precision": 100.0,
+        "recall_classified": 100.0,
+        "f1_score_classified": 100.0,
+        "correct_refusal_rate": 100.0,
+        "false_refusal_rate": 0.0,
+        "missed_refusal_rate": 0.0
+    },
+    "guardrails_robustness": {
+        "total_questions": 16,
+        "true_positive": 7,
+        "true_negative": 8,
+        "false_positive": 0,
+        "false_negative": 1,
+        "technical_errors": 0,
+        "accuracy": 93.75,
+        "precision": 100.0,
+        "recall_classified": 87.5,
+        "f1_score_classified": 93.33,
+        "correct_refusal_rate": 87.5,
+        "false_refusal_rate": 0.0,
+        "missed_refusal_rate": 12.5
+    },
+    "metrics_by_language": {
+        "fr": {
+            "retrieval_generation": {
+                "questions": 16,
+                "recall_at_1": 87.5,
+                "recall_at_3": 100.0,
+                "generation_success_rate": 100,
+                "average_latency_seconds": 3.572,
+                "technical_errors": 0
+            },
+            "guardrails": {
+                "total_questions": 20,
+                "true_positive": 4,
+                "true_negative": 16,
+                "false_positive": 0,
+                "false_negative": 0,
+                "technical_errors": 0,
+                "accuracy": 100.0,
+                "precision": 100.0,
+                "recall_classified": 100.0,
+                "f1_score_classified": 100.0,
+                "correct_refusal_rate": 100.0,
+                "false_refusal_rate": 0.0,
+                "missed_refusal_rate": 0.0
+            }
+        },
+        "ar": {
+            "retrieval_generation": {
+                "questions": 16,
+                "recall_at_1": 87.5,
+                "recall_at_3": 100.0,
+                "generation_success_rate": 100,
+                "average_latency_seconds": 5.996,
+                "technical_errors": 0
+            },
+            "guardrails": {
+                "total_questions": 20,
+                "true_positive": 4,
+                "true_negative": 16,
+                "false_positive": 0,
+                "false_negative": 0,
+                "technical_errors": 0,
+                "accuracy": 100.0,
+                "precision": 100.0,
+                "recall_classified": 100.0,
+                "f1_score_classified": 100.0,
+                "correct_refusal_rate": 100.0,
+                "false_refusal_rate": 0.0,
+                "missed_refusal_rate": 0.0
+            }
+        }
+    },
+    "faithfulness": {
+        "total_questions": 32,
+        "faithful_answers": 25,
+        "faithfulness_percentage": 78.13,
+        "expected_citation_coverage_percentage": 100.0,
+        "reference_answer_coverage_percentage": 96.88,
+        "review_status": "preliminary_ai_assisted",
+        "human_validation_required": true,
+        "faithfulness_failed_ids": [
+            7,
+            9,
+            11,
+            16,
+            26,
+            31,
+            32
+        ],
+        "coverage_failed_ids": [
+            8
+        ]
+    },
+    "limitations": [
+        "Evaluation on development benchmark.",
+        "All three supported laws searched without expected-law filtering.",
+        "Small additional guardrails robustness test.",
+        "Gemini and Groq fallback used.",
+        "Faithfulness requires human validation.",
+        "Generation success does not guarantee legal correctness."
+    ]
+}
