@@ -14,11 +14,13 @@ A bilingual (**FR / AR**) RAG-powered legal information assistant for Moroccan l
 ```
 Question utilisateur (FR / AR)
        ↓
-[Guardrails — src/guardrails/detector.py] → Hors périmètre ? → Refus poli (FR / AR)
+[Guardrails — src/guardrails/detector.py] → Hors périmètre / droit étranger / conseil perso ? → Refus poli (FR / AR)
        ↓
-[BGE-M3 Embedding] → vecteur normalisé de la question (1 024 dims, max_seq_length=512)
+[Query Expansion] → 3 reformulations juridiques (Gemini → fallback Groq)
        ↓
-[ChromaDB — data/vectorstore/] → Top-5 articles les plus pertinents (filtre par loi optionnel)
+[BGE-M3 + ChromaDB] → Top-20 candidats par requête (filtrés par loi + langue) + lookup explicite d'article
+       ↓
+[Weighted RRF (k=60) + Reranker BAAI/bge-reranker-v2-m3] → Top-3 articles les plus pertinents
        ↓
 [LLM Gemini 3.1 Flash-Lite → Fallback Groq (Qwen)] → Réponse citant loi + article
        ↓
@@ -33,17 +35,16 @@ Interface Streamlit (app/main.py) : réponse + badge guardrail + sources vérifi
 |---|---|---|
 | Structure & Corpus JSON | ✅ Done | 4 520 articles propres dans `data/processed/` (PR #3) |
 | Indexation ChromaDB | ✅ Done | `BAAI/bge-m3` + reprise auto (`src/embedding/indexer.py`, PR #1) |
-| Guardrails (détecteur) | ✅ En place (limites connues) | Mots-clés FR/AR (`src/guardrails/detector.py`) : 100 % sur benchmark officiel, **43,75 %** sur test de robustesse |
-| RAG Pipeline | ✅ Done | `RAGPipeline` avec Gemini 3.1 Flash-Lite + fallback Groq (`src/rag/pipeline.py`, PR #1) |
+| Guardrails (détecteur) | ✅ Done (PR #7) | 3 couches FR/AR (`personal_advice`, `foreign_law`, `off_topic`) dans `src/guardrails/detector.py` : **100,00 %** (40/40) sur benchmark officiel et **100,00 %** (16/16) sur test de robustesse |
+| RAG Pipeline (Strategy F) | ✅ Done (PR #7) | `RAGPipeline` avec Query Expansion, Retrieval filtré loi/langue Top-20, Weighted RRF, lookup explicite d'article, Reranker `BAAI/bge-reranker-v2-m3` → Top-3, et Gemini + fallback Groq (`src/rag/pipeline.py`) |
 | Interface Chat Streamlit | ✅ Done | UI bilingue FR/AR avec support RTL, filtres par loi, cache modèle, sources & scores (`app/views/chat.py`, PR #5) |
 | Évaluation & Benchmark | ✅ Done | Benchmark 40 Q (`benchmark_final.json`), Strategy F (Query Expansion + RRF + `bge-reranker-v2-m3`), scripts de métriques (`evaluation/`, PR #4) |
 | Tableau de bord Streamlit | 🔄 En cours | `app/views/dashboard.py` affiche encore des métriques statiques (`"—"`), à brancher sur `evaluation/results/evaluation_summary.json` |
-| Intégration finale Backend | 🔄 À faire | Intégrer Strategy F (reranking) dans `src/rag/pipeline.py` et renforcer les guardrails (hors-sujet / droit étranger) |
 
 ### ⚠️ Conditions et points d'attention actuels
 1. **`data/vectorstore/` est local (ignoré par Git) :** chaque machine doit exécuter `indexer.py` une fois pour créer la base vectorielle locale avant de lancer le chatbot ou les évaluations.
-2. **Dépendances supplémentaires hors `requirements.txt` :** `requests` (utilisé par `src/rag/pipeline.py`) et `FlagEmbedding` (utilisé par `evaluation/evaluate_reranking*.py`) doivent être installés séparément.
-3. **Écart Évaluation vs Production :** les meilleurs scores retrieval (`100 % Recall@3` avec Strategy F) proviennent des scripts dans `evaluation/` ; le chat en direct (`src/rag/pipeline.py`) utilise encore le retrieval simple Top-5.
+2. **Dépendances supplémentaires hors `requirements.txt` :** `requests` (utilisé par `src/rag/pipeline.py`) doit être installé séparément ; `FlagEmbedding` est requis pour `evaluation/evaluate_reranking*.py` (`src/rag/pipeline.py` utilise `FlagReranker` s'il est installé, sinon `CrossEncoder` de `sentence-transformers`).
+3. **Reranker `BAAI/bge-reranker-v2-m3` (~2,2 Go) :** activé par défaut dans `src/rag/pipeline.py` ; pour tester localement sans le modèle en cache, il est possible de définir `USE_RERANKER=false` dans `.env` (fallback sur Weighted RRF).
 4. **Dashboard :** `evaluation/results/*.json` est ignoré par Git — il faut exécuter la suite d'évaluation (ou copier `evaluation_summary.json`) avant de connecter `app/views/dashboard.py`.
 
 ---
@@ -76,7 +77,7 @@ moroccan-legal-chatbot/
 │   ├── evaluate_reranking.py
 │   ├── evaluate_reranking_top20.py          # Strategy F (Query Expansion + RRF + Reranker)
 │   ├── evaluate_guardrails.py               # Score benchmark officiel : 100.00 %
-│   ├── evaluate_guardrails_robustness.py    # Score robustesse : 43.75 %
+│   ├── evaluate_guardrails_robustness.py    # Score robustesse : 100.00 % (après PR #7)
 │   ├── evaluate_generation.py
 │   ├── evaluate_faithfulness.py
 │   ├── consolidate_results.py               # Génère evaluation/results/evaluation_summary.json
@@ -88,9 +89,9 @@ moroccan-legal-chatbot/
 │   ├── embedding/
 │   │   └── indexer.py                       # ✅ Indexation BGE-M3 → ChromaDB
 │   ├── guardrails/
-│   │   └── detector.py                      # ✅ Détection hors périmètre FR/AR
+│   │   └── detector.py                      # ✅ Détection hors périmètre FR/AR (3 couches)
 │   └── rag/
-│       └── pipeline.py                      # ✅ RAGPipeline (ChromaDB + Gemini / Groq)
+│       └── pipeline.py                      # ✅ RAGPipeline Strategy F (RRF + Reranker + Gemini / Groq)
 ├── tests/
 ├── requirements.txt
 ├── .env.example
@@ -103,7 +104,7 @@ moroccan-legal-chatbot/
 
 - **Python 3.10+** (testé sous Python 3.13)
 - **RAM :** 16 Go recommandés (GPU NVIDIA avec CUDA optionnel mais recommandé — testé sur RTX 2050 4 Go VRAM)
-- **Espace disque :** ~3 Go libres pour les modèles Hugging Face (`BAAI/bge-m3`, et `BAAI/bge-reranker-v2-m3` pour l'évaluation Strategy F)
+- **Espace disque :** ~5 Go libres pour les modèles Hugging Face (`BAAI/bge-m3` ~2,3 Go + `BAAI/bge-reranker-v2-m3` ~2,2 Go)
 - **Clés API (`.env`) :**
   - `GEMINI_API_KEY` (modèle par défaut : `gemini-3.1-flash-lite`)
   - `GROQ_API_KEY` (fallback automatique, modèle par défaut : `qwen/qwen3.8-27b`)
@@ -162,7 +163,7 @@ python src/guardrails/detector.py
 # Évaluation sur le benchmark officiel (40 questions → attendu 100.00%)
 python evaluation/evaluate_guardrails.py
 
-# Évaluation de robustesse hors-sujet / droit étranger (16 questions → attendu 43.75%)
+# Évaluation de robustesse hors-sujet / droit étranger (16 questions → attendu 100.00%)
 python evaluation/evaluate_guardrails_robustness.py
 ```
 
@@ -200,11 +201,12 @@ python evaluation/consolidate_results.py
 - **🔵 Duo 1 — Backend (`src/`) :**
   - [x] Indexation BGE-M3 + ChromaDB (`src/embedding/indexer.py`)
   - [x] RAG Pipeline + Guardrails (`src/rag/pipeline.py`, `src/guardrails/detector.py`)
-  - [ ] Intégrer **Strategy F** (Query Expansion + RRF + `BAAI/bge-reranker-v2-m3`) dans `src/rag/pipeline.py`
-  - [ ] Améliorer les **Guardrails** pour bloquer les questions hors-sujet et de droit étranger
+  - [x] Intégrer **Strategy F** (Query Expansion + RRF + `BAAI/bge-reranker-v2-m3`) dans `src/rag/pipeline.py` (PR #7)
+  - [x] Améliorer les **Guardrails** pour bloquer les questions hors-sujet et de droit étranger (PR #7)
 - **🟣 Duo 2 — Frontend & Évaluation (`app/`, `evaluation/`) :**
   - [x] Interface Chat Streamlit bilingue FR/AR (`app/main.py`, `app/views/chat.py`)
   - [x] Benchmark 40 questions + scripts de métriques (`evaluation/`)
+  - [ ] Relancer l'évaluation complète sur le pipeline intégré (`main`) et valider manuellement les annotations de fidélité
   - [ ] Connecter `app/views/dashboard.py` à `evaluation/results/evaluation_summary.json`
   - [ ] Ajouter `FlagEmbedding` et `requests` dans `requirements.txt`
 
