@@ -1,0 +1,530 @@
+[
+  {
+    "id": 1,
+    "question": "Qu'est-ce qu'une période d'essai ?",
+    "langue": "fr",
+    "loi": "Code du Travail",
+    "expected_articles": [
+      "Art. 13"
+    ],
+    "reference_answer": "La période d'essai est une période pendant laquelle chacune des parties peut rompre volontairement le contrat de travail sans préavis ni indemnité, sous réserve des conditions prévues par l'article 13.",
+    "type": "in_scope"
+  },
+  {
+    "id": 2,
+    "question": "Quelle est la durée de la période d'essai pour un cadre en CDI ?",
+    "langue": "fr",
+    "loi": "Code du Travail",
+    "expected_articles": [
+      "Art. 14"
+    ],
+    "reference_answer": "La période d'essai est de trois mois pour les cadres et assimilés. Elle peut être renouvelée une seule fois.",
+    "type": "in_scope"
+  },
+  {
+    "id": 3,
+    "question": "Dans quels cas peut-on conclure un contrat de travail à durée déterminée ?",
+    "langue": "fr",
+    "loi": "Code du Travail",
+    "expected_articles": [
+      "Art. 16"
+    ],
+    "reference_answer": "Le CDD peut être conclu pour remplacer un salarié dont le contrat est suspendu sauf en cas de grève, pour un accroissement temporaire de l'activité de l'entreprise ou pour un travail saisonnier.",
+    "type": "in_scope"
+  },
+  {
+    "id": 4,
+    "question": "Quelle est la durée maximale d'un CDD lors de l'ouverture d'une nouvelle entreprise dans un secteur non agricole ?",
+    "langue": "fr",
+    "loi": "Code du Travail",
+    "expected_articles": [
+      "Art. 17"
+    ],
+    "reference_answer": "Le CDD peut être conclu pour une durée maximale d'un an, renouvelable une seule fois. Après cette période, il devient à durée indéterminée.",
+    "type": "in_scope"
+  },
+  {
+    "id": 5,
+    "question": "Que deviennent les contrats de travail après une fusion d'entreprise ?",
+    "langue": "fr",
+    "loi": "Code du Travail",
+    "expected_articles": [
+      "Art. 19"
+    ],
+    "reference_answer": "Les contrats de travail en cours subsistent entre les salariés et le nouvel employeur, qui reprend les obligations de l'ancien employeur.",
+    "type": "in_scope"
+  },
+  {
+    "id": 6,
+    "question": "Quelle est la responsabilité du salarié concernant le matériel qui lui est confié ?",
+    "langue": "fr",
+    "loi": "Code du Travail",
+    "expected_articles": [
+      "Art. 22"
+    ],
+    "reference_answer": "Le salarié doit conserver les biens et moyens qui lui sont remis et les restituer à la fin de son travail. Sa responsabilité peut être engagée en cas de perte ou de détérioration imputable à sa faute. Il n'est pas responsable en cas de force majeure ou de cas fortuit.",
+    "type": "in_scope"
+  },
+  {
+    "id": 7,
+    "question": "Quels sont les droits des salariés en matière de formation continue ?",
+    "langue": "fr",
+    "loi": "Code du Travail",
+    "expected_articles": [
+      "Art. 23"
+    ],
+    "reference_answer": "Les salariés ont le droit de bénéficier des programmes de lutte contre l'analphabétisme et de formation continue. Les conditions sont fixées par voie réglementaire.",
+    "type": "in_scope"
+  },
+  {
+    "id": 8,
+    "question": "Quelles sont les obligations générales de l'employeur concernant la sécurité des salariés ?",
+    "langue": "fr",
+    "loi": "Code du Travail",
+    "expected_articles": [
+      "Art. 24"
+    ],
+    "reference_answer": "L'employeur doit prendre les mesures nécessaires pour préserver la sécurité, la santé et la dignité des salariés dans l'accomplissement de leur travail.",
+    "type": "in_scope"
+  },
+  {
+    "id": 9,
+    "question": "ما المقصود بفترة الاختبار في عقد الشغل؟",
+    "langue": "ar",
+    "loi": "Code du Travail",
+    "expected_articles": [
+      "Art. 13"
+    ],
+    "reference_answer": "فترة الاختبار هي الفترة التي يمكن خلالها لأحد الطرفين إنهاء عقد الشغل بإرادته دون أجل إخطار أو تعويض، مع مراعاة الشروط والاستثناءات المنصوص عليها في المادة.",
+    "type": "in_scope"
+  },
+  {
+    "id": 10,
+    "question": "ما هي مدة فترة الاختبار بالنسبة للأطر في العقود غير محددة المدة؟",
+    "langue": "ar",
+    "loi": "Code du Travail",
+    "expected_articles": [
+      "Art. 14"
+    ],
+    "reference_answer": "تحدد مدة فترة الاختبار بالنسبة للأطر وأشباههم في ثلاثة أشهر، ويمكن تجديدها مرة واحدة.",
+    "type": "in_scope"
+  },
+  {
+    "id": 11,
+    "question": "ما هي الحالات التي يمكن فيها إبرام عقد شغل محدد المدة؟",
+    "langue": "ar",
+    "loi": "Code du Travail",
+    "expected_articles": [
+      "Art. 16"
+    ],
+    "reference_answer": "يمكن إبرام عقد شغل محدد المدة لتعويض أجير توقف عقد شغله، باستثناء حالة الإضراب، أو عند الزيادة المؤقتة في نشاط المقاولة، أو إذا كان الشغل ذا طبيعة موسمية.",
+    "type": "in_scope"
+  },
+  {
+    "id": 12,
+    "question": "ما هي مدة عقد الشغل محدد المدة عند فتح مقاولة جديدة في القطاعات غير الفلاحية؟",
+    "langue": "ar",
+    "loi": "Code du Travail",
+    "expected_articles": [
+      "Art. 17"
+    ],
+    "reference_answer": "يمكن إبرام عقد محدد المدة لمدة أقصاها سنة قابلة للتجديد مرة واحدة، وبعد ذلك يصبح العقد غير محدد المدة.",
+    "type": "in_scope"
+  },
+  {
+    "id": 13,
+    "question": "ماذا يحدث لعقود الشغل عند تغيير الوضعية القانونية للمشغل أو اندماج المقاولة؟",
+    "langue": "ar",
+    "loi": "Code du Travail",
+    "expected_articles": [
+      "Art. 19"
+    ],
+    "reference_answer": "تظل جميع عقود الشغل السارية قائمة بين الأجراء والمشغل الجديد، الذي يخلف المشغل السابق في الالتزامات المتعلقة بالأجراء.",
+    "type": "in_scope"
+  },
+  {
+    "id": 14,
+    "question": "ما مسؤولية الأجير تجاه الأشياء والوسائل المسلمة إليه لإنجاز العمل؟",
+    "langue": "ar",
+    "loi": "Code du Travail",
+    "expected_articles": [
+      "Art. 22"
+    ],
+    "reference_answer": "يجب على الأجير المحافظة على الأشياء والوسائل المسلمة إليه وردها بعد انتهاء العمل. ويمكن أن يسأل عن ضياعها أو تلفها إذا كان ذلك ناتجا عن خطئه، ولا يسأل إذا كان الضرر ناتجا عن حادث فجائي أو قوة قاهرة.",
+    "type": "in_scope"
+  },
+  {
+    "id": 15,
+    "question": "ما هي حقوق الأجراء المتعلقة بالتكوين المستمر؟",
+    "langue": "ar",
+    "loi": "Code du Travail",
+    "expected_articles": [
+      "Art. 23"
+    ],
+    "reference_answer": "يحق للأجراء الاستفادة من برامج محو الأمية والتكوين المستمر، وتحدد شروط وكيفيات الاستفادة بنص تنظيمي.",
+    "type": "in_scope"
+  },
+  {
+    "id": 16,
+    "question": "ما هي الالتزامات العامة للمشغل لحماية الأجراء؟",
+    "langue": "ar",
+    "loi": "Code du Travail",
+    "expected_articles": [
+      "Art. 24"
+    ],
+    "reference_answer": "يجب على المشغل اتخاذ جميع التدابير اللازمة لحماية سلامة الأجراء وصحتهم وكرامتهم أثناء قيامهم بالأشغال تحت إمرته.",
+    "type": "in_scope"
+  },
+  {
+    "id": 17,
+    "question": "Comment la Moudawana définit-elle le mariage ?",
+    "langue": "fr",
+    "loi": "Moudawana",
+    "expected_articles": [
+      "Art. 4"
+    ],
+    "reference_answer": "Le mariage est un pacte fondé sur le consentement mutuel entre un homme et une femme, ayant pour objectif la stabilité, la protection et la création d'une famille.",
+    "type": "in_scope"
+  },
+  {
+    "id": 18,
+    "question": "Qu'est-ce que les fiançailles selon la Moudawana ?",
+    "langue": "fr",
+    "loi": "Moudawana",
+    "expected_articles": [
+      "Art. 5"
+    ],
+    "reference_answer": "Les fiançailles sont une promesse mutuelle de mariage entre un homme et une femme. Elles peuvent être exprimées par tout moyen reconnu comme indiquant cette promesse.",
+    "type": "in_scope"
+  },
+  {
+    "id": 19,
+    "question": "Chaque partie peut-elle renoncer aux fiançailles ?",
+    "langue": "fr",
+    "loi": "Moudawana",
+    "expected_articles": [
+      "Art. 6"
+    ],
+    "reference_answer": "Oui. Chaque partie conserve le droit de renoncer aux fiançailles jusqu'à la conclusion du mariage.",
+    "type": "in_scope"
+  },
+  {
+    "id": 20,
+    "question": "La rupture des fiançailles donne-t-elle automatiquement droit à une indemnisation ?",
+    "langue": "fr",
+    "loi": "Moudawana",
+    "expected_articles": [
+      "Art. 7"
+    ],
+    "reference_answer": "Non. La simple rupture des fiançailles ne donne pas lieu à indemnisation. Toutefois, si l'un des fiancés commet un acte causant un préjudice à l'autre, la personne lésée peut demander une indemnisation.",
+    "type": "in_scope"
+  },
+  {
+    "id": 21,
+    "question": "Comment le mariage est-il conclu selon l'article 10 ?",
+    "langue": "fr",
+    "loi": "Moudawana",
+    "expected_articles": [
+      "Art. 10"
+    ],
+    "reference_answer": "Le mariage est conclu par une offre de l'un des contractants et une acceptation de l'autre, exprimées par des termes indiquant le mariage.",
+    "type": "in_scope"
+  },
+  {
+    "id": 22,
+    "question": "Quelles sont les conditions que doivent respecter l'offre et l'acceptation du mariage ?",
+    "langue": "fr",
+    "loi": "Moudawana",
+    "expected_articles": [
+      "Art. 11"
+    ],
+    "reference_answer": "Elles doivent être exprimées oralement si possible, sinon par écrit ou par un signe compréhensible. Elles doivent être concordantes, exprimées dans la même séance et être définitives, sans délai ni condition suspensive ou résolutoire.",
+    "type": "in_scope"
+  },
+  {
+    "id": 23,
+    "question": "Qu'est-ce que le Sadaq dans le mariage ?",
+    "langue": "fr",
+    "loi": "Moudawana",
+    "expected_articles": [
+      "Art. 26"
+    ],
+    "reference_answer": "Le Sadaq est un bien offert par l'époux à son épouse pour exprimer sa volonté de mariage et de création d'une famille stable. Sa valeur morale et symbolique est plus importante que sa valeur matérielle.",
+    "type": "in_scope"
+  },
+  {
+    "id": 24,
+    "question": "À qui appartient le Sadaq après son versement ?",
+    "langue": "fr",
+    "loi": "Moudawana",
+    "expected_articles": [
+      "Art. 29"
+    ],
+    "reference_answer": "Le Sadaq devient la propriété de l'épouse. Elle en dispose librement et le mari ne peut pas lui demander un mobilier ou un autre apport en contrepartie.",
+    "type": "in_scope"
+  },
+  {
+    "id": 25,
+    "question": "كيف تعرف مدونة الأسرة الزواج؟",
+    "langue": "ar",
+    "loi": "Moudawana",
+    "expected_articles": [
+      "Art. 4"
+    ],
+    "reference_answer": "الزواج ميثاق تراض وترابط شرعي بين رجل وامرأة على وجه الدوام، غايته الإحصان والعفاف وإنشاء أسرة مستقرة برعاية الزوجين.",
+    "type": "in_scope"
+  },
+  {
+    "id": 26,
+    "question": "ما المقصود بالخطبة حسب مدونة الأسرة؟",
+    "langue": "ar",
+    "loi": "Moudawana",
+    "expected_articles": [
+      "Art. 5"
+    ],
+    "reference_answer": "الخطبة هي تواعد رجل وامرأة على الزواج، وتتحقق بتعبير الطرفين بأي وسيلة متعارف عليها تفيد التواعد على الزواج.",
+    "type": "in_scope"
+  },
+  {
+    "id": 27,
+    "question": "هل يحق لكل طرف العدول عن الخطبة؟",
+    "langue": "ar",
+    "loi": "Moudawana",
+    "expected_articles": [
+      "Art. 6"
+    ],
+    "reference_answer": "نعم، يعتبر الطرفان في فترة خطبة إلى حين الإشهاد على عقد الزواج، ولكل واحد منهما الحق في العدول عنها.",
+    "type": "in_scope"
+  },
+  {
+    "id": 28,
+    "question": "هل يترتب عن مجرد العدول عن الخطبة تعويض؟",
+    "langue": "ar",
+    "loi": "Moudawana",
+    "expected_articles": [
+      "Art. 7"
+    ],
+    "reference_answer": "لا، مجرد العدول عن الخطبة لا يترتب عنه تعويض. لكن إذا صدر عن أحد الطرفين فعل سبب ضررا للطرف الآخر، يمكن للمتضرر المطالبة بالتعويض.",
+    "type": "in_scope"
+  },
+  {
+    "id": 29,
+    "question": "كيف ينعقد الزواج حسب المادة 10؟",
+    "langue": "ar",
+    "loi": "Moudawana",
+    "expected_articles": [
+      "Art. 10"
+    ],
+    "reference_answer": "ينعقد الزواج بإيجاب من أحد المتعاقدين وقبول من الآخر بألفاظ تفيد معنى الزواج لغة أو عرفا.",
+    "type": "in_scope"
+  },
+  {
+    "id": 30,
+    "question": "ما هي الشروط المطلوبة في الإيجاب والقبول؟",
+    "langue": "ar",
+    "loi": "Moudawana",
+    "expected_articles": [
+      "Art. 11"
+    ],
+    "reference_answer": "يجب أن يكون الإيجاب والقبول شفويين عند الاستطاعة، وإلا فبالكتابة أو الإشارة المفهومة، وأن يكونا متطابقين وفي مجلس واحد وباتين غير مقيدين بأجل أو شرط.",
+    "type": "in_scope"
+  },
+  {
+    "id": 31,
+    "question": "ما هو الصداق وما هي قيمته الأساسية؟",
+    "langue": "ar",
+    "loi": "Moudawana",
+    "expected_articles": [
+      "Art. 26"
+    ],
+    "reference_answer": "الصداق هو ما يقدمه الزوج لزوجته إشعارا بالرغبة في الزواج وإنشاء أسرة مستقرة. وأساسه الشرعي قيمته المعنوية والرمزية وليس قيمته المادية.",
+    "type": "in_scope"
+  },
+  {
+    "id": 32,
+    "question": "لمن يعود ملك الصداق وكيف تتصرف فيه الزوجة؟",
+    "langue": "ar",
+    "loi": "Moudawana",
+    "expected_articles": [
+      "Art. 29"
+    ],
+    "reference_answer": "الصداق ملك للمرأة تتصرف فيه كيف شاءت، ولا يحق للزوج مطالبتها بأثاث أو غيره مقابل الصداق.",
+    "type": "in_scope"
+  },
+  {
+    "id": 33,
+    "question": "Quelles sont les principales sources des obligations selon le DOC ?",
+    "langue": "fr",
+    "loi": "DOC",
+    "expected_articles": [
+      "Art. 1"
+    ],
+    "reference_answer": "Les obligations dérivent des conventions et autres déclarations de volonté, des quasi-contrats, des délits et des quasi-délits.",
+    "type": "in_scope"
+  },
+  {
+    "id": 34,
+    "question": "Quand une convention est-elle considérée comme parfaite ?",
+    "langue": "fr",
+    "loi": "DOC",
+    "expected_articles": [
+      "Art. 19"
+    ],
+    "reference_answer": "Une convention est parfaite lorsque les parties sont d'accord sur les éléments essentiels de l'obligation et sur les autres clauses licites qu'elles considèrent comme essentielles.",
+    "type": "in_scope"
+  },
+  {
+    "id": 35,
+    "question": "Un contrat est-il parfait si les parties réservent certaines clauses pour un accord ultérieur ?",
+    "langue": "fr",
+    "loi": "DOC",
+    "expected_articles": [
+      "Art. 20"
+    ],
+    "reference_answer": "Non. Le contrat n'est pas parfait lorsque les parties ont expressément réservé certaines clauses comme devant faire l'objet d'un accord ultérieur.",
+    "type": "in_scope"
+  },
+  {
+    "id": 36,
+    "question": "Les réserves non communiquées à l'autre partie peuvent-elles limiter les effets du contrat ?",
+    "langue": "fr",
+    "loi": "DOC",
+    "expected_articles": [
+      "Art. 21"
+    ],
+    "reference_answer": "Non. Les réserves ou restrictions qui ne sont pas portées à la connaissance de l'autre partie ne peuvent pas limiter les effets de la déclaration de volonté telle qu'elle apparaît.",
+    "type": "in_scope"
+  },
+  {
+    "id": 37,
+    "question": "Les obligations contractuelles peuvent-elles engager des personnes qui n'ont pas participé au contrat ?",
+    "langue": "fr",
+    "loi": "DOC",
+    "expected_articles": [
+      "Art. 228"
+    ],
+    "reference_answer": "En principe, les obligations n'engagent que les parties au contrat. Elles ne nuisent pas aux tiers et ne leur profitent que dans les cas prévus par la loi.",
+    "type": "in_scope"
+  },
+  {
+    "id": 38,
+    "question": "Les obligations peuvent-elles produire des effets à l'égard des héritiers ?",
+    "langue": "fr",
+    "loi": "DOC",
+    "expected_articles": [
+      "Art. 229"
+    ],
+    "reference_answer": "Oui. Les obligations produisent leurs effets entre les parties ainsi qu'à l'égard de leurs héritiers et ayants cause, sauf exception prévue par la loi, la nature de l'obligation ou une stipulation contraire. Les héritiers ne sont tenus que dans la limite de l'actif successoral et de leur part.",
+    "type": "in_scope"
+  },
+  {
+    "id": 39,
+    "question": "Comment un engagement doit-il être exécuté selon le DOC ?",
+    "langue": "fr",
+    "loi": "DOC",
+    "expected_articles": [
+      "Art. 231"
+    ],
+    "reference_answer": "Tout engagement doit être exécuté de bonne foi. Il oblige également à respecter les conséquences prévues par la loi, l'usage et l'équité selon la nature de l'obligation.",
+    "type": "in_scope"
+  },
+  {
+    "id": 40,
+    "question": "Dans quels cas des dommages-intérêts sont-ils dus selon l'article 263 ?",
+    "langue": "fr",
+    "loi": "DOC",
+    "expected_articles": [
+      "Art. 263"
+    ],
+    "reference_answer": "Les dommages-intérêts sont dus en cas d'inexécution de l'obligation ou de retard dans son exécution, même en l'absence de mauvaise foi du débiteur.",
+    "type": "in_scope"
+  },
+  {
+    "id": 41,
+    "question": "ما هي المصادر الرئيسية للالتزامات حسب قانون الالتزامات والعقود؟",
+    "langue": "ar",
+    "loi": "DOC",
+    "expected_articles": [
+      "Art. 1"
+    ],
+    "reference_answer": "تنشأ الالتزامات عن الاتفاقات والتصريحات الأخرى المعبرة عن الإرادة، وعن أشباه العقود، وعن الجرائم وأشباه الجرائم.",
+    "type": "in_scope"
+  },
+  {
+    "id": 42,
+    "question": "هل يمكن للاحتياطات التي لم يتم إبلاغ الطرف الآخر بها أن تقيد آثار التعبير عن الإرادة؟",
+    "langue": "ar",
+    "loi": "DOC",
+    "expected_articles": [
+      "Art. 21"
+    ],
+    "reference_answer": "لا، فالتحفظات أو القيود التي لم يتم إبلاغ الطرف الآخر بها لا تنقص ولا تقيد آثار التعبير عن الإرادة المستفادة من ظاهر اللفظ.",
+    "type": "in_scope"
+  },
+  {
+    "id": 43,
+    "question": "هل تلزم الالتزامات التعاقدية الأشخاص الذين لم يكونوا أطرافا في العقد؟",
+    "langue": "ar",
+    "loi": "DOC",
+    "expected_articles": [
+      "Art. 228"
+    ],
+    "reference_answer": "لا، الالتزامات لا تلزم إلا من كان طرفا في العقد، ولا تضر الغير ولا تنفعهم إلا في الحالات التي ينص عليها القانون.",
+    "type": "in_scope"
+  },
+  {
+    "id": 44,
+    "question": "هل تنتج الالتزامات آثارها بالنسبة إلى ورثة المتعاقدين؟",
+    "langue": "ar",
+    "loi": "DOC",
+    "expected_articles": [
+      "Art. 229"
+    ],
+    "reference_answer": "نعم، تنتج الالتزامات آثارها بين المتعاقدين وورثتهما وخلفائهما، إلا إذا وجد نص مخالف أو اقتضت طبيعة الالتزام ذلك. ولا يلتزم الورثة إلا في حدود أموال التركة وبنسبة نصيب كل واحد منهم.",
+    "type": "in_scope"
+  },
+  {
+    "id": 45,
+    "question": "كيف يجب تنفيذ الالتزامات حسب قانون الالتزامات والعقود؟",
+    "langue": "ar",
+    "loi": "DOC",
+    "expected_articles": [
+      "Art. 231"
+    ],
+    "reference_answer": "يجب تنفيذ كل تعهد بحسن نية، ولا يقتصر الالتزام على ما تم التصريح به فقط، بل يشمل أيضا ملحقاته التي يقررها القانون أو العرف أو الإنصاف وفقا لطبيعته.",
+    "type": "in_scope"
+  },
+  {
+    "id": 46,
+    "question": "هل يمكن الاتفاق مسبقا على عدم المسؤولية عن الخطأ الجسيم أو التدليس؟",
+    "langue": "ar",
+    "loi": "DOC",
+    "expected_articles": [
+      "Art. 232"
+    ],
+    "reference_answer": "لا، لا يجوز الاشتراط مقدما على عدم مسؤولية الشخص عن خطئه الجسيم أو تدليسه.",
+    "type": "in_scope"
+  },
+  {
+    "id": 47,
+    "question": "هل يكون المدين مسؤولا عن أخطاء الأشخاص الذين يستعين بهم لتنفيذ التزامه؟",
+    "langue": "ar",
+    "loi": "DOC",
+    "expected_articles": [
+      "Art. 233"
+    ],
+    "reference_answer": "نعم، يكون المدين مسؤولا عن فعل أو خطأ نائبه والأشخاص الذين يستخدمهم في تنفيذ التزامه، في نفس الحدود التي يسأل فيها عن خطئه الشخصي.",
+    "type": "in_scope"
+  },
+  {
+    "id": 48,
+    "question": "متى يستحق التعويض عن عدم تنفيذ الالتزام أو التأخر في تنفيذه؟",
+    "langue": "ar",
+    "loi": "DOC",
+    "expected_articles": [
+      "Art. 263"
+    ],
+    "reference_answer": "يستحق التعويض بسبب عدم الوفاء بالالتزام أو التأخر في الوفاء به، ولو لم يكن هناك سوء نية من جانب المدين.",
+    "type": "in_scope"
+  }
+]
