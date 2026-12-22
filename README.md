@@ -24,7 +24,7 @@ Question utilisateur (FR / AR)
        ↓
 [LLM Gemini 3.1 Flash-Lite → Fallback Groq (Qwen)] → Réponse citant loi + article
        ↓
-Interface Streamlit (app/main.py) : réponse + badge guardrail + sources vérifiables
+Interface Streamlit (app/main.py) : Accueil/Couloir (hallway.py) + Chat (chat.py) + Dashboard (dashboard.py)
 ```
 
 ---
@@ -37,15 +37,27 @@ Interface Streamlit (app/main.py) : réponse + badge guardrail + sources vérifi
 | Indexation ChromaDB | ✅ Done | `BAAI/bge-m3` + reprise auto (`src/embedding/indexer.py`, PR #1) |
 | Guardrails (détecteur) | ✅ Done (PR #7) | 3 couches FR/AR (`personal_advice`, `foreign_law`, `off_topic`) dans `src/guardrails/detector.py` : **100,00 %** (40/40) sur benchmark officiel et **100,00 %** (16/16) sur test de robustesse |
 | RAG Pipeline (Strategy F) | ✅ Done (PR #7) | `RAGPipeline` avec Query Expansion, Retrieval filtré loi/langue Top-20, Weighted RRF, lookup explicite d'article, Reranker `BAAI/bge-reranker-v2-m3` → Top-3, et Gemini + fallback Groq (`src/rag/pipeline.py`) |
-| Interface Chat Streamlit | ✅ Done | UI bilingue FR/AR avec support RTL, filtres par loi, cache modèle, sources & scores (`app/views/chat.py`, PR #5) |
-| Évaluation & Benchmark | ✅ Done | Benchmark 40 Q (`benchmark_final.json`), Strategy F (Query Expansion + RRF + `bge-reranker-v2-m3`), scripts de métriques (`evaluation/`, PR #4) |
-| Tableau de bord Streamlit | 🔄 En cours | `app/views/dashboard.py` affiche encore des métriques statiques (`"—"`), à brancher sur `evaluation/results/evaluation_summary.json` |
+| Interface Streamlit | ✅ Done (PR #10) | Thème custom (`app/styles/theme.py`, `.streamlit/config.toml`), entrée/couloir avec 4 personas (`app/views/hallway.py`, `app/assets/`), chat bilingue FR/AR avec RTL (`app/views/chat.py`) |
+| Évaluation End-to-End | ✅ Done (PR #9) | Benchmark 40 Q (`benchmark_final.json`), scripts dans `evaluation/` et résumé final commité dans `evaluation/evaluation_summary_final.json` |
+| Tableau de bord Streamlit | ✅ Done (PR #10) | `app/views/dashboard.py` connecté à `evaluation/evaluation_summary_final.json` avec support bilingue FR/AR |
 
-### ⚠️ Conditions et points d'attention actuels
-1. **`data/vectorstore/` est local (ignoré par Git) :** chaque machine doit exécuter `indexer.py` une fois pour créer la base vectorielle locale avant de lancer le chatbot ou les évaluations.
-2. **Dépendances supplémentaires hors `requirements.txt` :** `requests` (utilisé par `src/rag/pipeline.py`) doit être installé séparément ; `FlagEmbedding` est requis pour `evaluation/evaluate_reranking*.py` (`src/rag/pipeline.py` utilise `FlagReranker` s'il est installé, sinon `CrossEncoder` de `sentence-transformers`).
-3. **Reranker `BAAI/bge-reranker-v2-m3` (~2,2 Go) :** activé par défaut dans `src/rag/pipeline.py` ; pour tester localement sans le modèle en cache, il est possible de définir `USE_RERANKER=false` dans `.env` (fallback sur Weighted RRF).
-4. **Dashboard :** `evaluation/results/*.json` est ignoré par Git — il faut exécuter la suite d'évaluation (ou copier `evaluation_summary.json`) avant de connecter `app/views/dashboard.py`.
+### 📊 Résultats End-to-End (`evaluation/evaluation_summary_final.json`)
+
+| Métrique | Résultat |
+|---|---:|
+| **Recall@1** | 87,50 % |
+| **Recall@3** | **100,00 %** (FR 100 % · AR 100 %) |
+| **Generation Success Rate** | **100,00 %** (latence moyenne : 4,784 s) |
+| **Expected Citation Coverage** | **100,00 %** |
+| **Reference Answer Coverage** | **96,88 %** |
+| **Guardrails (Benchmark officiel 40 Q)** | **100,00 %** (40/40) |
+| **Guardrails (Robustesse 16 Q)** | **100,00 %** sur `detector.py` actuel (93,75 % dans le snapshot PR #9) |
+| **Faithfulness préliminaire** | **78,13 %** (25/32, revue assistée par IA — validation humaine requise) |
+
+### ⚠️ Points d'attention
+1. **`data/vectorstore/` est local (ignoré par Git) :** chaque machine doit exécuter `indexer.py` une fois (ou copier `data/vectorstore/`) avant de lancer le chatbot ou les évaluations.
+2. **Dépendances hors `requirements.txt` :** `streamlit`, `requests` et `FlagEmbedding` doivent être installés séparément (`src/rag/pipeline.py` bascule automatiquement sur `CrossEncoder` si `FlagEmbedding` est absent).
+3. **Reranker `BAAI/bge-reranker-v2-m3` (~2,2 Go) :** activé par défaut dans `src/rag/pipeline.py` ; pour tester localement ou sur machine légère sans le reranker, définir `USE_RERANKER=false` dans `.env`.
 
 ---
 
@@ -53,11 +65,17 @@ Interface Streamlit (app/main.py) : réponse + badge guardrail + sources vérifi
 
 ```
 moroccan-legal-chatbot/
+├── .streamlit/
+│   └── config.toml                          # Configuration thème Streamlit
 ├── app/
-│   ├── main.py                              # ✅ Point d'entrée Streamlit (imports views.*)
+│   ├── main.py                              # ✅ Point d'entrée Streamlit (accueil + navigation)
+│   ├── assets/                              # ✅ Visuels accueil & 4 personas (Karim, Nadia, Omar, Salma)
+│   ├── styles/
+│   │   └── theme.py                         # ✅ Styles CSS / thème juridique
 │   └── views/
+│       ├── hallway.py                       # ✅ Couloir / sélection de persona
 │       ├── chat.py                          # ✅ Chat bilingue FR/AR connecté à RAGPipeline
-│       └── dashboard.py                     # 🔄 Placeholder métriques (à connecter)
+│       └── dashboard.py                     # ✅ Dashboard connecté à evaluation_summary_final.json
 ├── data/
 │   ├── raw/                                 # Sources PDF / DOC officielles
 │   ├── processed/                           # ✅ 6 fichiers JSON — 4 520 articles propres
@@ -67,9 +85,10 @@ moroccan-legal-chatbot/
 │   │   ├── moudawana_ar.json    (397)
 │   │   ├── doc_fr.json          (1 308)
 │   │   └── doc_ar.json          (1 238)
-│   └── vectorstore/                         # ChromaDB local (à générer localement)
+│   └── vectorstore/                         # ChromaDB local (à générer ou copier localement)
 ├── evaluation/
 │   ├── README.md                            # ✅ Protocole et résultats Strategy F
+│   ├── evaluation_summary_final.json        # ✅ Résumé final utilisé par le dashboard
 │   ├── questions/
 │   │   ├── benchmark.json                   # 48 questions in-scope (24 FR / 24 AR)
 │   │   └── benchmark_final.json             # ✅ 40 questions (32 in-scope + 8 out-of-scope)
@@ -77,11 +96,13 @@ moroccan-legal-chatbot/
 │   ├── evaluate_reranking.py
 │   ├── evaluate_reranking_top20.py          # Strategy F (Query Expansion + RRF + Reranker)
 │   ├── evaluate_guardrails.py               # Score benchmark officiel : 100.00 %
-│   ├── evaluate_guardrails_robustness.py    # Score robustesse : 100.00 % (après PR #7)
+│   ├── evaluate_guardrails_robustness.py    # Score robustesse : 100.00 %
 │   ├── evaluate_generation.py
 │   ├── evaluate_faithfulness.py
-│   ├── consolidate_results.py               # Génère evaluation/results/evaluation_summary.json
-│   └── results/                             # Fichiers JSON générés localement (gitignored)
+│   ├── evaluate_end_to_end.py               # Évaluation intégrée bout en bout
+│   ├── finalize_end_to_end.py               # Consolidation → evaluation_summary_final.json
+│   ├── consolidate_results.py
+│   └── results/                             # Fichiers JSON détaillés générés localement (gitignored)
 ├── src/
 │   ├── parsing/
 │   │   ├── extract_text.py
@@ -143,6 +164,13 @@ python src/embedding/indexer.py --input data/processed/ --test
 # 6. Lancer l'application web Streamlit
 streamlit run app/main.py
 ```
+
+> **Astuce Windows (Python Microsoft Store) :** si `venv\Scripts\streamlit.exe` renvoie `Access denied` / `The file cannot be accessed by the system`, lancez sans activer le venv :
+> ```powershell
+> $env:PYTHONPATH = "$PWD\venv\Lib\site-packages"
+> python -m streamlit run app/main.py
+> ```
+
 Ouvrez ensuite **`http://localhost:8501`** dans votre navigateur.
 
 ---
@@ -157,13 +185,8 @@ python -c "import os, chromadb; from dotenv import load_dotenv; load_dotenv(); p
 
 ### 2. Tester les Guardrails
 ```powershell
-# Test unitaire rapide (FR + AR)
 python src/guardrails/detector.py
-
-# Évaluation sur le benchmark officiel (40 questions → attendu 100.00%)
 python evaluation/evaluate_guardrails.py
-
-# Évaluation de robustesse hors-sujet / droit étranger (16 questions → attendu 100.00%)
 python evaluation/evaluate_guardrails_robustness.py
 ```
 
@@ -184,31 +207,24 @@ python -c "from src.rag.pipeline import RAGPipeline; rag = RAGPipeline(); r = ra
 python -c "from src.rag.pipeline import RAGPipeline; rag = RAGPipeline(); r = rag.answer('Est-ce que je vais gagner mon procès ?', langue='fr'); print('guardrail_triggered:', r['guardrail_triggered']); print(r['response'])"
 ```
 
-### 4. Rejouer toute la suite d'évaluation (génère `evaluation_summary.json`)
+### 4. Rejouer l'évaluation End-to-End
 ```powershell
-python evaluation/evaluate_reranking_top20.py
-python evaluation/evaluate_guardrails.py
-python evaluation/evaluate_guardrails_robustness.py
-python evaluation/evaluate_generation.py
-python evaluation/evaluate_faithfulness.py
-python evaluation/consolidate_results.py
+python evaluation/evaluate_end_to_end.py
+python evaluation/finalize_end_to_end.py
 ```
 
 ---
 
-## 👥 Organisation & Travaux restants
+## 👥 Organisation & Derniers ajustements
 
 - **🔵 Duo 1 — Backend (`src/`) :**
   - [x] Indexation BGE-M3 + ChromaDB (`src/embedding/indexer.py`)
-  - [x] RAG Pipeline + Guardrails (`src/rag/pipeline.py`, `src/guardrails/detector.py`)
-  - [x] Intégrer **Strategy F** (Query Expansion + RRF + `BAAI/bge-reranker-v2-m3`) dans `src/rag/pipeline.py` (PR #7)
-  - [x] Améliorer les **Guardrails** pour bloquer les questions hors-sujet et de droit étranger (PR #7)
+  - [x] RAG Pipeline Strategy F + Guardrails 3 couches (`src/rag/pipeline.py`, `src/guardrails/detector.py`)
 - **🟣 Duo 2 — Frontend & Évaluation (`app/`, `evaluation/`) :**
-  - [x] Interface Chat Streamlit bilingue FR/AR (`app/main.py`, `app/views/chat.py`)
-  - [x] Benchmark 40 questions + scripts de métriques (`evaluation/`)
-  - [ ] Relancer l'évaluation complète sur le pipeline intégré (`main`) et valider manuellement les annotations de fidélité
-  - [ ] Connecter `app/views/dashboard.py` à `evaluation/results/evaluation_summary.json`
-  - [ ] Ajouter `FlagEmbedding` et `requests` dans `requirements.txt`
+  - [x] Interface Streamlit complète : Accueil/Couloir, Chat bilingue FR/AR, Dashboard (`app/`)
+  - [x] Benchmark 40 questions + évaluation end-to-end (`evaluation/evaluation_summary_final.json`)
+  - [ ] Validation humaine des annotations de fidélité (`faithfulness`)
+  - [ ] Ajouter `streamlit`, `requests` et `FlagEmbedding` dans `requirements.txt`
 
 ---
 
