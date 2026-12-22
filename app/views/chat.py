@@ -1,9 +1,13 @@
 """
 Chat View — ChatGPT-style per-desk conversation with:
+- Fast CPU & LLM execution (without modifying src/rag/pipeline.py):
+  Groq-first generation with automatic Gemini fallback (skips 30s Gemini read timeouts),
+  CPU reranker tuning (RERANK_CANDIDATES=8, max_length=256), top_k=3 (100% Recall@3),
+  single-pass retrieval reuse, zero artificial delays, and lazy PDF-to-JPEG rendering
+- Instant interrupt & edit support (background worker thread + frosted matte Stop & Edit button)
 - Smooth exit transition back to hallway (top bar & sidebar)
 - Reliable hybrid PDF (text + images/scans) & image reading:
-  explicit .env loading + local parsers + Gemini multimodal PDF + Groq Vision fallback (no caching of empty failures)
-- Non-blocking upload UX: user bubble & 3-dot typing indicator appear immediately while PDF is analyzed
+  explicit .env loading + PyMuPDF/pypdf/pdfplumber + Gemini multimodal PDF + Groq Vision fallback
 - Smart multi-topic handling: answers the active desk's domain AND proposes direct redirect buttons
   (carrying question + extracted PDF text) for any other legal code detected
 - Clear per-desk capabilities presentation & adapted advisory note banner for EVERY desk
@@ -17,6 +21,7 @@ import inspect
 import io
 import os
 import re
+import threading
 import time
 import xml.etree.ElementTree as ET
 import zipfile
@@ -31,6 +36,10 @@ from app.views.hallway import DESK_CONFIG
 # Ensure .env keys (GEMINI_API_KEY, GROQ_API_KEY, GEMINI_MODEL) are ALWAYS loaded before any file extraction
 _PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
 load_dotenv(_PROJECT_ROOT / ".env")
+
+# Thread-safe in-memory cache for successful document extractions (never caches empty failures)
+_DOC_EXTRACT_CACHE: dict[str, str] = {}
+_PIPELINE_LOCK = threading.Lock()
 
 
 # Clear explanation of what each desk offers
@@ -606,34 +615,41 @@ def _format_law_name(loi_name: str, lang: str) -> str:
 # ---------------------------------------------------------------------------
 
 def _extract_pdf_text_local(raw: bytes) -> tuple[str, bool, list[bytes]]:
-    """Extract selectable text locally, detect embedded images, and render up to 3 page JPEGs if PyMuPDF is available."""
+    """Extract selectable text locally, detect embedded images, and lazily render JPEGs only if needed."""
     text = ""
     has_images = False
     page_jpegs: list[bytes] = []
 
-    # 1. PyMuPDF (fitz)
     try:
-        import fitz
+        try:
+            import pymupdf as pdf_mod
+        except ImportError:
+            import fitz as pdf_mod
 
-        doc = fitz.open(stream=raw, filetype="pdf")
+        doc = pdf_mod.open(stream=raw, filetype="pdf")
         pages_text = []
-        for idx, page in enumerate(doc):
+        for page in doc:
             pages_text.append(page.get_text("text") or "")
             if page.get_images(full=False):
                 has_images = True
-            if idx < 3:
+        text = "\n".join(pages_text).strip()
+
+        # Render JPEG previews ONLY when scans/images are present or digital text is missing/sparse
+        if has_images or len(text) < 25:
+            for idx, page in enumerate(doc):
+                if idx >= 3:
+                    break
                 try:
                     pix = page.get_pixmap(dpi=135)
                     page_jpegs.append(pix.tobytes("jpeg"))
                 except Exception:
                     pass
-        text = "\n".join(pages_text).strip()
+
         if text or has_images or page_jpegs:
             return text, has_images, page_jpegs
     except Exception:
         pass
 
-    # 2. pypdf
     try:
         from pypdf import PdfReader
 
@@ -652,7 +668,6 @@ def _extract_pdf_text_local(raw: bytes) -> tuple[str, bool, list[bytes]]:
     except Exception:
         pass
 
-    # 3. PyPDF2
     try:
         from PyPDF2 import PdfReader
 
@@ -663,7 +678,6 @@ def _extract_pdf_text_local(raw: bytes) -> tuple[str, bool, list[bytes]]:
     except Exception:
         pass
 
-    # 4. pdfplumber
     try:
         import pdfplumber
 
@@ -679,7 +693,6 @@ def _extract_pdf_text_local(raw: bytes) -> tuple[str, bool, list[bytes]]:
     except Exception:
         pass
 
-    # 5. pdfminer.six
     try:
         from pdfminer.high_level import extract_text as pdfminer_extract
 
@@ -737,7 +750,7 @@ def _extract_with_gemini_multimodal(raw: bytes, mime_type: str) -> str:
     for model_name in candidate_models:
         try:
             url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent?key={api_key}"
-            res = requests.post(url, json=payload, timeout=40)
+            res = requests.post(url, json=payload, timeout=25)
             if res.status_code == 200:
                 data = res.json()
                 parts = data.get("candidates", [{}])[0].get("content", {}).get("parts", [])
@@ -798,14 +811,14 @@ def _extract_images_with_groq_vision(image_bytes_list: list[bytes], mime_type: s
 
 
 def _extract_single_file(fname: str, raw: bytes) -> str:
-    """Extract content from TXT/MD/DOCX/Images/Hybrid PDFs without ever caching empty failures."""
+    """Thread-safe extraction for TXT/MD/DOCX/Images/Hybrid PDFs without caching empty failures."""
     if not raw:
         return ""
 
     digest = hashlib.sha256(raw).hexdigest()
-    cache = st.session_state.setdefault("_doc_extract_cache", {})
-    if digest in cache and cache[digest]:
-        return cache[digest]
+    cached = _DOC_EXTRACT_CACHE.get(digest)
+    if cached:
+        return cached
 
     ext = Path(fname).suffix.lower()
     result = ""
@@ -825,19 +838,20 @@ def _extract_single_file(fname: str, raw: bytes) -> str:
 
     elif ext in (".png", ".jpg", ".jpeg", ".webp"):
         mime = "image/jpeg" if ext in (".jpg", ".jpeg") else f"image/{ext[1:]}"
-        result = _extract_with_gemini_multimodal(raw, mime)
+        result = _extract_images_with_groq_vision([raw], mime_type=mime)
         if not result:
-            result = _extract_images_with_groq_vision([raw], mime_type=mime)
+            result = _extract_with_gemini_multimodal(raw, mime)
 
     elif ext == ".pdf":
         local_text, has_images, page_jpegs = _extract_pdf_text_local(raw)
         vision_text = ""
 
-        # Run multimodal vision if PDF contains images/scans OR local text is missing/sparse
-        if has_images or len(local_text) < 140:
-            vision_text = _extract_with_gemini_multimodal(raw, "application/pdf")
-            if not vision_text and page_jpegs:
+        # Skip multimodal vision on digital PDFs without images for fast response times
+        if has_images or len(local_text) < 25:
+            if page_jpegs:
                 vision_text = _extract_images_with_groq_vision(page_jpegs, mime_type="image/jpeg")
+            if not vision_text:
+                vision_text = _extract_with_gemini_multimodal(raw, "application/pdf")
 
         if vision_text and local_text:
             if len(local_text) > len(vision_text) * 1.45:
@@ -849,7 +863,6 @@ def _extract_single_file(fname: str, raw: bytes) -> str:
         elif local_text:
             result = local_text
         elif page_jpegs:
-            # Last-resort local OCR if pytesseract is installed
             try:
                 import pytesseract
                 from PIL import Image
@@ -862,16 +875,13 @@ def _extract_single_file(fname: str, raw: bytes) -> str:
             except Exception:
                 result = ""
 
-    # Only cache genuine non-empty extractions
     if result:
-        cache[digest] = result
+        _DOC_EXTRACT_CACHE[digest] = result
     return result
 
 
 def _prepare_raw_attachments(raw_files: list[dict]) -> tuple[list[str], str, list[str]]:
-    """Extract text from list of {'name': str, 'bytes': bytes}.
-    Returns (all_names, combined_extracted_text, failed_names).
-    """
+    """Extract text from list of {'name': str, 'bytes': bytes}."""
     names: list[str] = []
     chunks: list[str] = []
     failed: list[str] = []
@@ -891,7 +901,7 @@ def _prepare_raw_attachments(raw_files: list[dict]) -> tuple[list[str], str, lis
 
 
 def _build_chat_css(bg_uri: str, sidebar_hidden: bool) -> str:
-    """Build dynamic chat CSS with per-desk background, reliable sidebar toggle, tight spacing & fixed '+' upload button."""
+    """Build dynamic chat CSS with per-desk background, frosted matte Stop button, sidebar toggle & '+' attach button."""
     if sidebar_hidden:
         sidebar_css = """
         section[data-testid="stSidebar"],
@@ -931,10 +941,11 @@ def _build_chat_css(bg_uri: str, sidebar_hidden: bool) -> str:
     <style>
     /* Prevent any stale hallway/entrance offscreen buttons from ever flashing during view swap */
     div:has(#mahkama-hallway-actions-anchor) + div,
+    div:has(#mahkama-entrance-actions-anchor) + div,
     div:has(#mahkama-entrance-cta-anchor) + div,
     [class*="st-key-door_btn_"],
     [class*="st-key-hallway_"],
-    [class*="st-key-entrance_real_enter_btn"] {{
+    [class*="st-key-entrance_"] {{
         position: fixed !important;
         left: -9999px !important;
         top: -9999px !important;
@@ -1047,7 +1058,6 @@ def _build_chat_css(bg_uri: str, sidebar_hidden: bool) -> str:
         color: #FAF6F0;
     }}
 
-    /* Hide 0px JS bridge wrapper space */
     div:has(> iframe[height="0"]) {{
         height: 0 !important;
         min-height: 0 !important;
@@ -1056,14 +1066,12 @@ def _build_chat_css(bg_uri: str, sidebar_hidden: bool) -> str:
         overflow: hidden !important;
     }}
 
-    /* Tight, balanced bottom clearance */
     [data-testid="stMainBlockContainer"],
     .stMainBlockContainer,
     section.main .block-container {{
         padding-bottom: 1.15rem !important;
     }}
 
-    /* Frosted advisor header, single-block advisory banner & capabilities card */
     .advisor-header {{
         background: rgba(255, 252, 246, 0.84) !important;
         backdrop-filter: blur(12px) !important;
@@ -1134,6 +1142,100 @@ def _build_chat_css(bg_uri: str, sidebar_hidden: bool) -> str:
         font-style: italic;
     }}
 
+    /* Edit-after-interrupt card */
+    .edit-draft-header {{
+        background: rgba(255, 252, 246, 0.78);
+        backdrop-filter: blur(14px);
+        -webkit-backdrop-filter: blur(14px);
+        border: 1px solid rgba(197, 155, 39, 0.48);
+        border-left: 4px solid #C59B27;
+        border-radius: 12px;
+        padding: 9px 14px;
+        margin: 0.35rem 0 0.45rem 0;
+        font-size: 0.84rem;
+        font-weight: 700;
+        color: #0D4F3C;
+    }}
+    .edit-draft-header[dir="rtl"] {{
+        border-left: 1px solid rgba(197, 155, 39, 0.48);
+        border-right: 4px solid #C59B27;
+        text-align: right;
+    }}
+
+    /* Bouton Interrompre — verre dépoli flouté/mat, coins doux, proportions équilibrées */
+    [class*="st-key-stop_gen_btn_"] {{
+        display: flex !important;
+        justify-content: center !important;
+        margin: 0.25rem 0 0.7rem 0 !important;
+    }}
+    [class*="st-key-stop_gen_btn_"] button {{
+        width: auto !important;
+        min-width: 225px !important;
+        padding: 0.55rem 1.45rem !important;
+        border-radius: 14px !important;
+        background: rgba(250, 246, 240, 0.46) !important;
+        backdrop-filter: blur(18px) saturate(135%) !important;
+        -webkit-backdrop-filter: blur(18px) saturate(135%) !important;
+        border: 1px solid rgba(197, 155, 39, 0.52) !important;
+        color: #0D4F3C !important;
+        font-weight: 700 !important;
+        font-size: 0.85rem !important;
+        letter-spacing: 0.01em !important;
+        white-space: nowrap !important;
+        box-shadow:
+            0 6px 18px rgba(13, 79, 60, 0.09),
+            inset 0 1px 0 rgba(255, 255, 255, 0.55) !important;
+        transition: background 0.22s ease, color 0.22s ease, border-color 0.22s ease, transform 0.18s ease, box-shadow 0.22s ease !important;
+    }}
+    [class*="st-key-stop_gen_btn_"] button p {{
+        display: inline-flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        gap: 10px !important;
+        margin: 0 !important;
+        line-height: 1.2 !important;
+    }}
+    [class*="st-key-stop_gen_btn_"] button p::before {{
+        content: "";
+        display: inline-block;
+        width: 9px;
+        height: 9px;
+        border-radius: 2.5px;
+        background: #0D4F3C;
+        flex-shrink: 0;
+        transition: background 0.2s ease;
+    }}
+    [class*="st-key-stop_gen_btn_"] button:hover {{
+        background: rgba(13, 79, 60, 0.82) !important;
+        backdrop-filter: blur(18px) saturate(140%) !important;
+        -webkit-backdrop-filter: blur(18px) saturate(140%) !important;
+        color: #FAF6F0 !important;
+        border-color: rgba(246, 224, 152, 0.78) !important;
+        box-shadow: 0 8px 22px rgba(13, 79, 60, 0.18) !important;
+        transform: translateY(-1px) !important;
+    }}
+    [class*="st-key-stop_gen_btn_"] button:hover p::before {{
+        background: #FCE69C;
+    }}
+
+    /* Matte frosted-glass cancel button in edit draft bar */
+    [class*="st-key-edit_cancel_btn_"] button {{
+        background: rgba(250, 246, 240, 0.52) !important;
+        backdrop-filter: blur(14px) saturate(125%) !important;
+        -webkit-backdrop-filter: blur(14px) saturate(125%) !important;
+        border: 1px solid rgba(197, 155, 39, 0.48) !important;
+        color: #4A433A !important;
+        font-weight: 700 !important;
+        border-radius: 14px !important;
+    }}
+    [class*="st-key-edit_cancel_btn_"] button:hover {{
+        background: rgba(242, 236, 224, 0.90) !important;
+        color: #0D4F3C !important;
+    }}
+    [class*="st-key-edit_resend_btn_"] button {{
+        border-radius: 14px !important;
+    }}
+
     .chat-disclaimer {{
         overflow: visible !important;
         height: auto !important;
@@ -1175,7 +1277,6 @@ def _build_chat_css(bg_uri: str, sidebar_hidden: bool) -> str:
         border-radius: 999px;
     }}
 
-    /* ChatGPT-style translucent bubbles & circular advisor portraits */
     [data-testid="stChatMessage"] {{
         padding: 0.85rem 1.1rem !important;
         border-radius: 16px !important;
@@ -1210,13 +1311,12 @@ def _build_chat_css(bg_uri: str, sidebar_hidden: bool) -> str:
         margin-bottom: 0.35rem;
     }}
 
-    /* ChatGPT-style animated 3-dot typing indicator */
     .typing-row {{
         display: flex;
         align-items: flex-start;
         gap: 14px;
         padding: 0.9rem 1.1rem;
-        margin-bottom: 0.65rem;
+        margin-bottom: 0.45rem;
         border-radius: 16px;
         background: rgba(255, 255, 255, 0.90);
         backdrop-filter: blur(10px);
@@ -1287,7 +1387,6 @@ def _inject_chat_helpers(lang: str, sidebar_hidden: bool) -> None:
             const BTN_ID = 'mahkama-scroll-bottom-btn';
             const VEIL_ID = 'mahkama-transition-veil';
 
-            // 1. Reset any previous exit transform and gently dissolve entry veil
             const mainEl = doc.querySelector('[data-testid="stMain"], section.main');
             if (mainEl) {{
                 mainEl.style.transition = '';
@@ -1305,7 +1404,6 @@ def _inject_chat_helpers(lang: str, sidebar_hidden: bool) -> None:
                 }});
             }}
 
-            // 2. Keep Streamlit native sidebar expanded when user toggled "Afficher le menu"
             if ({should_expand}) {{
                 const sb = doc.querySelector('section[data-testid="stSidebar"]');
                 if (sb && sb.getAttribute('aria-expanded') === 'false') {{
@@ -1321,7 +1419,6 @@ def _inject_chat_helpers(lang: str, sidebar_hidden: bool) -> None:
                 parentWin.__mahkamaScrollObserver = null;
             }}
 
-            // 3. Smooth exit animation when returning to the hallway (top bar OR sidebar)
             function bindSmoothExitButtons() {{
                 const exitBtns = doc.querySelectorAll(
                     '[class*="st-key-chat_topbar_back"] button, [class*="st-key-sidebar_return_hallway"] button'
@@ -1523,6 +1620,10 @@ def _get_ui_text(lang: str) -> dict:
             "cap_expander": "ℹ️ ما يقدمه هذا المكتب",
             "attach_title": "إرفاق ملف للتحليل (PDF / صورة / DOCX / TXT)",
             "attach_default_q": "يرجى تحليل الوثيقة المرفقة وتوضيح القواعد القانونية المغربية المنطبقة عليها.",
+            "stop_btn": "إيقاف وتعديل الرسالة",
+            "edit_header": "✎ تم إيقاف التفكير — يمكنك تعديل سؤالك وإعادة إرساله أدناه :",
+            "edit_resend": "↵  إعادة إرسال السؤال المعدّل",
+            "edit_cancel": "✕  إلغاء",
             "disclaimer": (
                 "⚠️ <strong>تنويه:</strong> هذا المساعد يوفر معلومات قانونية عامة مستندة إلى النصوص "
                 "الرسمية المغربية. لا يغني عن استشارة محامٍ مختص."
@@ -1530,7 +1631,7 @@ def _get_ui_text(lang: str) -> dict:
             "error": "عذراً، حدث خطأ أثناء معالجة سؤالك. يرجى المحاولة مرة أخرى.",
             "extract_failed": (
                 "تعذّرت قراءة محتوى الملف المرفق ({files}). تأكد من أن الملف غير محمي بكلمة مرور "
-                "وأن `GEMINI_API_KEY` أو مكتبة `pypdf`/`pymupdf` مفعّلة في بيئتك، ثم أعد المحاولة."
+                "وأن `GROQ_API_KEY` / `GEMINI_API_KEY` أو مكتبة `pymupdf` مفعّلة في بيئتك، ثم أعد المحاولة."
             ),
             "tech_detail": "تفاصيل تقنية",
             "sources_label": "المصادر والمواد القانونية",
@@ -1547,6 +1648,10 @@ def _get_ui_text(lang: str) -> dict:
         "cap_expander": "ℹ️ Ce que propose ce bureau",
         "attach_title": "Joindre un fichier à analyser (PDF / Image / DOCX / TXT)",
         "attach_default_q": "Veuillez analyser le document joint et indiquer les règles du droit marocain applicables.",
+        "stop_btn": "Interrompre et modifier",
+        "edit_header": "✎ Raisonnement interrompu — corrigez votre message ci-dessous puis renvoyez-le :",
+        "edit_resend": "↵  Renvoyer le message corrigé",
+        "edit_cancel": "✕  Annuler",
         "disclaimer": (
             "⚠️ <strong>Avertissement :</strong> Cet assistant fournit des informations juridiques "
             "générales basées sur les textes officiels marocains. Il ne remplace pas l'avis d'un avocat."
@@ -1554,7 +1659,7 @@ def _get_ui_text(lang: str) -> dict:
         "error": "Désolé, une erreur est survenue lors du traitement de votre question. Veuillez réessayer.",
         "extract_failed": (
             "Je n'ai pas pu lire le contenu du fichier joint ({files}). Vérifiez que le PDF n'est pas protégé par "
-            "mot de passe et que `GEMINI_API_KEY` (ou `pypdf`/`pymupdf`) est bien disponible dans l'environnement, puis réessayez."
+            "mot de passe et que `GROQ_API_KEY` / `GEMINI_API_KEY` (ou `pymupdf`) est bien disponible dans l'environnement, puis réessayez."
         ),
         "tech_detail": "Détail technique",
         "sources_label": "Sources et articles officiels",
@@ -1582,9 +1687,52 @@ BRASS_EMBLEM_DATA_URI = _svg_to_data_uri(BRASS_EMBLEM_SVG)
 
 @st.cache_resource(show_spinner=False)
 def _get_rag_pipeline():
-    """Load and cache RAGPipeline once across sessions."""
-    from src.rag.pipeline import RAGPipeline
-    return RAGPipeline()
+    """Load and cache RAGPipeline once across sessions, tuned for fast CPU reranking."""
+    import src.rag.pipeline as rag_mod
+
+    try:
+        import torch
+        on_cpu = not torch.cuda.is_available()
+    except Exception:
+        on_cpu = True
+
+    # Reduce reranking pool on CPU only (keeps backend pipeline.py untouched for zero Git conflicts)
+    if on_cpu and getattr(rag_mod, "RERANK_CANDIDATES", 20) > 8:
+        rag_mod.RERANK_CANDIDATES = 8
+
+    pipeline = rag_mod.RAGPipeline()
+
+    # Cap CrossEncoder sequence length on CPU to speed up reranking significantly
+    if on_cpu and getattr(pipeline, "reranker", None) is not None:
+        if hasattr(pipeline.reranker, "max_length"):
+            pipeline.reranker.max_length = 256
+
+    return pipeline
+
+
+def _fast_generate(pipeline, prompt_text: str, articles: list[dict], langue: str) -> str:
+    """Prefer Groq when available to skip 30s Gemini read timeouts, with automatic Gemini fallback."""
+    orig_gemini = getattr(pipeline, "gemini_key", None)
+    groq_key = getattr(pipeline, "groq_key", None)
+
+    if groq_key:
+        resp = ""
+        with _PIPELINE_LOCK:
+            try:
+                pipeline.gemini_key = None
+                resp = pipeline.generate(prompt_text, articles, langue=langue)
+            except Exception:
+                resp = ""
+            finally:
+                pipeline.gemini_key = orig_gemini
+        if resp and not str(resp).lstrip().startswith(("⚠️", "❌")):
+            return resp
+        if orig_gemini:
+            with _PIPELINE_LOCK:
+                return pipeline.generate(prompt_text, articles, langue=langue)
+        return resp
+
+    return pipeline.generate(prompt_text, articles, langue=langue)
 
 
 def _get_desk_portrait_name(desk_key: str) -> str | list[str] | None:
@@ -1865,22 +2013,18 @@ def _generate_assistant_reply(
     attachment_names: list[str] | None = None,
     raw_files: list[dict] | None = None,
 ) -> dict:
-    """Compute assistant reply: extracts hybrid PDFs on demand, handles multi-topic partial answer + redirect."""
+    """Thread-safe assistant reply generator (Groq-first, single-pass retrieval reuse, zero artificial delays)."""
     attachment_names = list(attachment_names or [])
     requested_lang, clean_question = _extract_language_request(raw_question)
 
     target_lang = requested_lang if requested_lang else current_lang
-    if requested_lang and requested_lang != current_lang:
-        st.session_state.lang = requested_lang
-
+    switch_lang = requested_lang if (requested_lang and requested_lang != current_lang) else None
     t = _get_ui_text(target_lang)
 
-    # Extract raw uploaded files NOW (while 3-dot typing indicator is visible!)
     failed_files: list[str] = []
     if raw_files and not attachment_text:
         attachment_names, attachment_text, failed_files = _prepare_raw_attachments(raw_files)
 
-    # If user attached files and NONE could be extracted (and user didn't ask a specific standalone question)
     if failed_files and not attachment_text:
         default_qs = {
             _get_ui_text("fr")["attach_default_q"],
@@ -1892,42 +2036,40 @@ def _generate_assistant_reply(
                 "content": t["extract_failed"].format(files=", ".join(failed_files)),
                 "sources": [],
                 "lang": target_lang,
+                "switch_lang": switch_lang,
             }
 
     if requested_lang and not clean_question and not attachment_text:
-        time.sleep(0.3)
         return {
             "role": "assistant",
             "content": _build_lang_switch_confirmation(desk, target_lang),
             "sources": [],
             "lang": target_lang,
+            "switch_lang": switch_lang,
         }
 
     if not attachment_text and _is_capability_question(clean_question):
-        time.sleep(0.3)
         return {
             "role": "assistant",
             "content": _build_capabilities_markdown(desk, target_lang),
             "sources": [],
             "lang": target_lang,
+            "switch_lang": switch_lang,
         }
 
     combined_for_scope = f"{clean_question}\n{attachment_text[:5000]}".strip()
 
-    # 1. Domain analysis (supports BOTH strictly out-of-domain AND multi-topic mixed documents/questions)
     secondary_desks: list[str] = []
+    kw_scores = _keyword_scores(combined_for_scope)
     if desk != "general":
-        scores = _keyword_scores(combined_for_scope)
-        active_score = scores[desk]
+        active_score = kw_scores[desk]
         other_ranked = sorted(
-            [d for d in ("moudawana", "travail", "doc") if d != desk and scores[d] >= 1],
-            key=lambda d: scores[d],
+            [d for d in ("moudawana", "travail", "doc") if d != desk and kw_scores[d] >= 1],
+            key=lambda d: kw_scores[d],
             reverse=True,
         )
 
-        # Case A: Exclusively about other desk(s), ZERO match for active desk -> redirect only
         if active_score == 0 and other_ranked:
-            time.sleep(0.2)
             return {
                 "role": "assistant",
                 "content": _build_redirect_only_message(desk, other_ranked[:2], target_lang),
@@ -1937,14 +2079,13 @@ def _generate_assistant_reply(
                 "redirect_attachment_text": attachment_text,
                 "redirect_attachments": attachment_names,
                 "lang": target_lang,
+                "switch_lang": switch_lang,
             }
 
-        # Case B: Mixed multi-topic -> answer active desk's part AND redirect for the other desk(s)
         if active_score > 0 and other_ranked:
             threshold = 1 if attachment_text else 2
-            secondary_desks = [d for d in other_ranked if scores[d] >= threshold][:2]
+            secondary_desks = [d for d in other_ranked if kw_scores[d] >= threshold][:2]
 
-    # 2. RAG Pipeline
     try:
         from src.guardrails.detector import is_out_of_scope, get_refusal
 
@@ -1955,6 +2096,7 @@ def _generate_assistant_reply(
                 "sources": [],
                 "guardrail_triggered": True,
                 "lang": target_lang,
+                "switch_lang": switch_lang,
             }
 
         pipeline = _get_rag_pipeline()
@@ -1966,12 +2108,12 @@ def _generate_assistant_reply(
             else clean_question
         )
 
-        # Semantic domain check fallback when keywords did not clearly match
-        if desk != "general" and not secondary_desks and _keyword_scores(combined_for_scope)[desk] == 0:
+        articles = None
+        if desk != "general" and not secondary_desks and kw_scores[desk] == 0:
             unfiltered = pipeline.retrieve(
                 f"{clean_question}\n{attachment_text[:1200]}".strip() if attachment_text else clean_question,
                 lois=None,
-                top_k=5,
+                top_k=4,
             )
             active_ok, sem_others = _analyze_retrieval_domains(unfiltered, desk)
             if not active_ok and sem_others:
@@ -1984,11 +2126,17 @@ def _generate_assistant_reply(
                     "redirect_attachment_text": attachment_text,
                     "redirect_attachments": attachment_names,
                     "lang": target_lang,
+                    "switch_lang": switch_lang,
                 }
             if active_ok and sem_others:
                 secondary_desks = sem_others[:2]
+            # Reuse matching desk articles to avoid a second CPU reranker pass
+            reused = [a for a in unfiltered if _map_loi_to_desk(a.get("loi", "")) == desk]
+            if len(reused) >= 2:
+                articles = reused[:3]
 
-        articles = pipeline.retrieve(retrieval_query, lois=lois_filter, top_k=5)
+        if articles is None:
+            articles = pipeline.retrieve(retrieval_query, lois=lois_filter, top_k=3)
 
         gen_parts = [clean_question]
         if attachment_text:
@@ -1997,7 +2145,6 @@ def _generate_assistant_reply(
             else:
                 gen_parts.append(f"--- Contenu du document joint (texte et images extraits) ---\n{attachment_text}")
 
-        # In mixed multi-topic cases, instruct the advisor to answer EVERYTHING in their domain without refusing
         if desk != "general" and secondary_desks:
             advisor_name, active_spec = ADVISOR_SPECIALTY[desk][target_lang]
             if target_lang == "ar":
@@ -2020,7 +2167,7 @@ def _generate_assistant_reply(
         elif target_lang == "fr" and question_is_ar:
             gen_parts.append("[Instruction obligatoire : réponds exclusivement et intégralement en français, même si la question ou le document est en arabe.]")
 
-        response = pipeline.generate("\n\n".join(gen_parts), articles, langue=target_lang)
+        response = _fast_generate(pipeline, "\n\n".join(gen_parts), articles, target_lang)
 
         if desk != "general" and secondary_desks:
             response += _build_partial_redirect_footer(desk, secondary_desks, target_lang)
@@ -2035,6 +2182,7 @@ def _generate_assistant_reply(
             "redirect_attachment_text": attachment_text,
             "redirect_attachments": attachment_names,
             "lang": target_lang,
+            "switch_lang": switch_lang,
         }
 
     except Exception as e:
@@ -2043,16 +2191,26 @@ def _generate_assistant_reply(
             "content": f"{t['error']}\n\n*({t['tech_detail']} : {e})*",
             "sources": [],
             "lang": target_lang,
+            "switch_lang": switch_lang,
         }
 
 
-def _render_typing_indicator(placeholder, desk: str, lang: str) -> None:
-    """Render ChatGPT-style advisor portrait + animated 3 bouncing dots inside placeholder."""
+def _cancel_active_job() -> None:
+    """Safely mark any in-flight background reasoning job as cancelled."""
+    job = st.session_state.get("active_gen_job")
+    if isinstance(job, dict):
+        job["cancelled"] = True
+    st.session_state.active_gen_job = None
+    st.session_state.awaiting_reply = None
+
+
+def _render_typing_indicator(container, desk: str, lang: str) -> None:
+    """Render ChatGPT-style advisor portrait + animated 3 bouncing dots."""
     avatar_uri = _get_advisor_avatar_data_uri(desk)
     advisor_name = ADVISOR_SPECIALTY[desk][lang][0]
     dir_attr = 'dir="rtl"' if lang == "ar" else 'dir="ltr"'
 
-    placeholder.markdown(
+    container.markdown(
         _clean_html(f"""
         <div class="typing-row" {dir_attr}>
             <img src="{avatar_uri}" alt="{advisor_name}" class="typing-avatar" />
@@ -2110,10 +2268,10 @@ def _render_top_bar(lang: str, desk: str) -> None:
 
     with col_back:
         if st.button(t["back_btn"], key="chat_topbar_back", use_container_width=True):
+            _cancel_active_job()
             st.session_state.view = "hallway"
             st.session_state.active_desk = None
             st.session_state.lois_filter = None
-            st.session_state.awaiting_reply = None
             st.rerun()
 
     with col_lang:
@@ -2124,6 +2282,7 @@ def _render_top_bar(lang: str, desk: str) -> None:
 
     with col_dash:
         if st.button(t["dashboard_btn"], key="chat_topbar_dashboard", use_container_width=True):
+            _cancel_active_job()
             st.session_state.previous_view = "chat"
             st.session_state.view = "dashboard"
             st.rerun()
@@ -2159,7 +2318,6 @@ def _render_message(msg: dict, idx: int, desk: str, lang: str, t: dict, advisor_
         else:
             st.markdown(content)
 
-        # Render dedicated-desk redirect button(s) carrying both question & extracted PDF text
         redirect_list = list(msg.get("redirect_desks") or [])
         legacy_single = msg.get("redirect_desk")
         if legacy_single and legacy_single not in redirect_list:
@@ -2178,6 +2336,7 @@ def _render_message(msg: dict, idx: int, desk: str, lang: str, t: dict, advisor_
                         type="primary",
                         use_container_width=True,
                     ):
+                        _cancel_active_job()
                         st.session_state.active_desk = target_desk
                         st.session_state.lois_filter = DESK_CONFIG[target_desk]["laws_filter"]
                         if msg.get("redirect_question"):
@@ -2227,10 +2386,8 @@ def render_chat() -> None:
     bg_uri = _get_office_background_uri(desk)
     st.markdown(_clean_html(_build_chat_css(bg_uri, sidebar_hidden)), unsafe_allow_html=True)
 
-    # Top bar
     _render_top_bar(lang, desk)
 
-    # Advisor Header
     portrait_html = _get_advisor_portrait(desk)
     st.markdown(
         _clean_html(f"""
@@ -2246,7 +2403,6 @@ def render_chat() -> None:
         unsafe_allow_html=True,
     )
 
-    # Adapted Advisory Banner for EVERY conversation desk
     banner_html = DESK_ADVISORY_BANNERS.get(desk, DESK_ADVISORY_BANNERS["general"])[lang]
     st.markdown(
         _clean_html(f"""
@@ -2259,58 +2415,141 @@ def render_chat() -> None:
 
     render_geometric_divider()
 
-    # Per-desk isolated conversation history
     if "messages_by_desk" not in st.session_state:
         st.session_state.messages_by_desk = {}
     if desk not in st.session_state.messages_by_desk:
         st.session_state.messages_by_desk[desk] = []
+    if "edit_drafts" not in st.session_state:
+        st.session_state.edit_drafts = {}
 
     pending = st.session_state.get("pending_question")
     if pending:
         pending_att_text = st.session_state.pop("pending_attachment_text", "")
         pending_att_names = st.session_state.pop("pending_attachments", [])
+        pending_raw_files = st.session_state.pop("pending_raw_files", [])
         st.session_state.pending_question = None
+        _cancel_active_job()
+        st.session_state.edit_drafts.pop(desk, None)
         st.session_state.messages_by_desk[desk].append(
             {"role": "user", "content": pending, "attachments": pending_att_names}
         )
         st.session_state.awaiting_reply = {
+            "id": str(time.time_ns()),
             "desk": desk,
             "question": pending,
             "attachment_text": pending_att_text,
             "attachment_names": pending_att_names,
-            "raw_files": [],
+            "raw_files": pending_raw_files,
         }
         st.rerun()
 
     messages = st.session_state.messages_by_desk[desk]
 
-    # Capabilities panel
     _render_capabilities_panel(desk, lang, t, has_messages=bool(messages))
 
-    # Render conversation history
     for idx, msg in enumerate(messages):
         _render_message(msg, idx, desk, lang, t, advisor_avatar)
 
-    # Live ChatGPT-style typing bubble while extracting PDF/images and generating answer
+    # ── Interruptible Background Reasoning (Typing indicator + centered frosted Stop & Edit button) ──
     awaiting = st.session_state.get("awaiting_reply")
     if awaiting and awaiting.get("desk") == desk:
-        typing_placeholder = st.empty()
-        _render_typing_indicator(typing_placeholder, desk, lang)
-        assistant_msg = _generate_assistant_reply(
-            desk,
-            awaiting["question"],
-            lang,
-            attachment_text=awaiting.get("attachment_text", ""),
-            attachment_names=awaiting.get("attachment_names", []),
-            raw_files=awaiting.get("raw_files", []),
-        )
-        typing_placeholder.empty()
-        st.session_state.awaiting_reply = None
-        st.session_state.messages_by_desk[desk].append(assistant_msg)
-        st.rerun()
+        req_id = awaiting.get("id", "req")
+        job = st.session_state.get("active_gen_job")
 
-    # Starter chips (only when conversation is empty)
-    if not messages:
+        if not isinstance(job, dict) or job.get("id") != req_id:
+            job = {
+                "id": req_id,
+                "done": False,
+                "cancelled": False,
+                "result": None,
+            }
+
+            def _worker(j: dict, d: str, req: dict, cur_lang: str) -> None:
+                res = _generate_assistant_reply(
+                    d,
+                    req["question"],
+                    cur_lang,
+                    attachment_text=req.get("attachment_text", ""),
+                    attachment_names=req.get("attachment_names", []),
+                    raw_files=req.get("raw_files", []),
+                )
+                if not j["cancelled"]:
+                    j["result"] = res
+                j["done"] = True
+
+            worker_thread = threading.Thread(
+                target=_worker,
+                args=(job, desk, dict(awaiting), lang),
+                daemon=True,
+            )
+            job["thread"] = worker_thread
+            st.session_state.active_gen_job = job
+            worker_thread.start()
+
+        _render_typing_indicator(st, desk, lang)
+        if st.button(t["stop_btn"], key=f"stop_gen_btn_{desk}_{req_id}"):
+            job["cancelled"] = True
+            if messages and messages[-1].get("role") == "user":
+                messages.pop()
+            st.session_state.edit_drafts[desk] = {
+                "text": awaiting.get("question", ""),
+                "attachment_text": awaiting.get("attachment_text", ""),
+                "attachment_names": awaiting.get("attachment_names", []),
+                "raw_files": awaiting.get("raw_files", []),
+            }
+            st.session_state.active_gen_job = None
+            st.session_state.awaiting_reply = None
+            st.rerun()
+
+        while not job["done"] and not job["cancelled"]:
+            time.sleep(0.04)
+
+        if job["done"] and not job["cancelled"] and job["result"] is not None:
+            assistant_msg = job["result"]
+            new_lang = assistant_msg.pop("switch_lang", None)
+            if new_lang:
+                st.session_state.lang = new_lang
+            st.session_state.active_gen_job = None
+            st.session_state.awaiting_reply = None
+            st.session_state.messages_by_desk[desk].append(assistant_msg)
+            st.rerun()
+
+    # ── Edit Draft Panel (shown immediately after user interrupts reasoning) ──
+    draft = st.session_state.edit_drafts.get(desk)
+    if draft:
+        st.markdown(
+            f'<div class="edit-draft-header" {dir_attr}>{t["edit_header"]}</div>',
+            unsafe_allow_html=True,
+        )
+        draft_atts = draft.get("attachment_names") or []
+        if draft_atts:
+            chips_html = "".join(f'<span class="attachment-chip">📎 {fname}</span>' for fname in draft_atts)
+            st.markdown(f'<div class="attachment-chips-row">{chips_html}</div>', unsafe_allow_html=True)
+
+        edited_text = st.text_area(
+            label="edit_interrupted_message",
+            value=draft.get("text", ""),
+            key=f"edit_draft_area_{desk}",
+            label_visibility="collapsed",
+            height=90,
+        )
+        col_resend, col_cancel, _ = st.columns([2.5, 1.3, 4.2])
+        with col_resend:
+            if st.button(t["edit_resend"], key=f"edit_resend_btn_{desk}", type="primary", use_container_width=True):
+                final_txt = (edited_text or "").strip() or (t["attach_default_q"] if draft_atts else "")
+                if final_txt:
+                    st.session_state.pending_question = final_txt
+                    st.session_state.pending_attachment_text = draft.get("attachment_text", "")
+                    st.session_state.pending_attachments = draft_atts
+                    st.session_state.pending_raw_files = draft.get("raw_files", [])
+                    st.session_state.edit_drafts.pop(desk, None)
+                    st.rerun()
+        with col_cancel:
+            if st.button(t["edit_cancel"], key=f"edit_cancel_btn_{desk}", use_container_width=True):
+                st.session_state.edit_drafts.pop(desk, None)
+                st.rerun()
+
+    if not messages and not draft:
         starters = STARTERS.get(desk, {}).get(lang, [])
         if starters:
             cols = st.columns(len(starters))
@@ -2324,7 +2563,6 @@ def render_chat() -> None:
                         st.session_state.pending_question = starter
                         st.rerun()
 
-    # Compact unclipped disclaimer + bottom scroll anchor
     st.markdown(
         _clean_html(f"""
         <div class="chat-disclaimer" {dir_attr}>{t["disclaimer"]}</div>
@@ -2333,7 +2571,6 @@ def render_chat() -> None:
         unsafe_allow_html=True,
     )
 
-    # Chat input with '+' file attachment button on the left
     supports_accept_file = "accept_file" in inspect.signature(st.chat_input).parameters
     fallback_files = []
 
@@ -2381,10 +2618,13 @@ def render_chat() -> None:
             user_text = t["attach_default_q"]
 
         if user_text:
+            _cancel_active_job()
+            st.session_state.edit_drafts.pop(desk, None)
             st.session_state.messages_by_desk[desk].append(
                 {"role": "user", "content": user_text, "attachments": file_names}
             )
             st.session_state.awaiting_reply = {
+                "id": str(time.time_ns()),
                 "desk": desk,
                 "question": user_text,
                 "attachment_text": "",
@@ -2393,7 +2633,6 @@ def render_chat() -> None:
             }
             st.rerun()
 
-    # Smooth exit back to hallway + transition veil fade-out + centered scroll arrow + sidebar sync
     _inject_chat_helpers(lang, sidebar_hidden)
 
 

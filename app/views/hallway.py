@@ -1,7 +1,7 @@
 """
 Entrance & Hallway Views — Traditional Moroccan Mahkama
-Entrance: blurred exterior Mahkama backdrop, silky inward-opening 3D mausoleum portal,
-          harmonized LTR team lineup across FR/AR with clean z-order & fast cached WebP/JPEG assets
+Entrance: pre-blurred cached backdrop (zero runtime GPU blur), 60fps single-layer GPU zoom
+          matching the hallway doors, harmonized LTR team lineup across FR/AR
 Hallway: fullscreen traditional Moroccan corridor (clean Rabat carpet without diamonds),
          ultra-transparent matte top popup persisted in localStorage, and fast door transitions
 """
@@ -112,10 +112,11 @@ DESK_CONFIG = {
 # Shared CSS rules to prevent stale offscreen buttons from ever flashing during transitions
 SHARED_OFFSCREEN_HIDE_CSS = """
 div:has(#mahkama-hallway-actions-anchor) + div,
+div:has(#mahkama-entrance-actions-anchor) + div,
 div:has(#mahkama-entrance-cta-anchor) + div,
 [class*="st-key-door_btn_"],
 [class*="st-key-hallway_"],
-[class*="st-key-entrance_real_enter_btn"] {
+[class*="st-key-entrance_"] {
     position: fixed !important;
     left: -9999px !important;
     top: -9999px !important;
@@ -219,18 +220,29 @@ def _find_asset_path(names: str | list[str] | None) -> Path | None:
 
 
 @st.cache_data(show_spinner=False)
-def _encode_asset_cached(path_str: str, mtime: float, max_dim: int = 0, force_jpeg: bool = False) -> str:
-    """Resize & compress image to lightweight WebP/JPEG in memory so FR/AR reruns are instantaneous."""
+def _encode_asset_cached(
+    path_str: str,
+    mtime: float,
+    max_dim: int = 0,
+    force_jpeg: bool = False,
+    blur_radius: float = 0.0,
+) -> str:
+    """Resize, optionally pre-blur, and compress image in memory for instant reruns & 60fps transitions."""
     path = Path(path_str)
     raw = path.read_bytes()
     ext = path.suffix.lower()
 
-    if max_dim > 0:
+    if max_dim > 0 or blur_radius > 0:
         try:
-            from PIL import Image
+            from PIL import Image, ImageFilter
 
             with Image.open(io.BytesIO(raw)) as img:
-                img.thumbnail((max_dim, max_dim), Image.Resampling.LANCZOS)
+                if max_dim > 0:
+                    img.thumbnail((max_dim, max_dim), Image.Resampling.LANCZOS)
+                if blur_radius > 0:
+                    if img.mode not in ("RGB", "RGBA"):
+                        img = img.convert("RGB")
+                    img = img.filter(ImageFilter.GaussianBlur(radius=blur_radius))
                 buf = io.BytesIO()
                 if force_jpeg or ext in (".jpg", ".jpeg"):
                     if img.mode in ("RGBA", "LA", "P"):
@@ -250,12 +262,19 @@ def _load_image_base64(
     names: str | list[str] | None,
     max_dim: int = 0,
     force_jpeg: bool = False,
+    blur_radius: float = 0.0,
 ) -> str | None:
     """Load an image from app/assets using cached, resized base64 encoding."""
     path = _find_asset_path(names)
     if not path:
         return None
-    return _encode_asset_cached(str(path), path.stat().st_mtime, max_dim=max_dim, force_jpeg=force_jpeg)
+    return _encode_asset_cached(
+        str(path),
+        path.stat().st_mtime,
+        max_dim=max_dim,
+        force_jpeg=force_jpeg,
+        blur_radius=blur_radius,
+    )
 
 
 BRASS_EMBLEM_SVG = """
@@ -279,7 +298,7 @@ BRASS_EMBLEM_DATA_URI = _svg_to_data_uri(BRASS_EMBLEM_SVG)
 def _get_welcome_visual(desk_key: str) -> tuple[str, bool]:
     """Return lightweight (data_uri, is_transparent_cutout) for the entrance team lineup."""
     cfg = DESK_CONFIG[desk_key]
-    cutout = _load_image_base64(cfg.get("welcome_png"), max_dim=520, force_jpeg=False)
+    cutout = _load_image_base64(cfg.get("welcome_png"), max_dim=500, force_jpeg=False)
     if cutout:
         return cutout, True
     portrait = _load_image_base64(cfg.get("portrait"), max_dim=260, force_jpeg=True)
@@ -331,8 +350,13 @@ MAHKAMA_EXTERIOR_SVG = """
 
 
 def _get_entrance_background_uri() -> str:
-    """Return resized lightweight bg_entrance image from app/assets if present, else fallback SVG."""
-    custom = _load_image_base64(["bg_entrance", "entrance_bg", "mahkama_bg"], max_dim=1080, force_jpeg=True)
+    """Return pre-blurred lightweight bg_entrance image (zero CSS filter blur at runtime!)."""
+    custom = _load_image_base64(
+        ["bg_entrance", "entrance_bg", "mahkama_bg"],
+        max_dim=960,
+        force_jpeg=True,
+        blur_radius=5.5,
+    )
     return custom if custom else _svg_to_data_uri(MAHKAMA_EXTERIOR_SVG)
 
 
@@ -375,6 +399,11 @@ MAUSOLEUM_PORTAL_SVG = """
             <stop offset="55%" stop-color="#E5B442" stop-opacity="0.38"/>
             <stop offset="100%" stop-color="#E5B442" stop-opacity="0"/>
         </radialGradient>
+        <radialGradient id="portalGroundShadow" cx="50%" cy="50%" r="50%">
+            <stop offset="0%" stop-color="#2D1B0C" stop-opacity="0.34"/>
+            <stop offset="72%" stop-color="#2D1B0C" stop-opacity="0.14"/>
+            <stop offset="100%" stop-color="#2D1B0C" stop-opacity="0"/>
+        </radialGradient>
         <pattern id="zellijMini" width="16" height="16" patternUnits="userSpaceOnUse">
             <rect width="16" height="16" fill="#0D4F3C"/>
             <path d="M8,0 L16,8 L8,16 L0,8 Z" fill="#177056" stroke="#D4A843" stroke-width="0.6"/>
@@ -385,6 +414,9 @@ MAUSOLEUM_PORTAL_SVG = """
             <circle cx="10" cy="10" r="1.4" fill="#C59B27" opacity="0.6"/>
         </pattern>
     </defs>
+
+    <!-- Ground shadow baked into SVG (0ms GPU cost during zoom) -->
+    <ellipse cx="230" cy="512" rx="224" ry="10" fill="url(#portalGroundShadow)"/>
 
     <line x1="230" y1="8" x2="230" y2="38" stroke="url(#mGold)" stroke-width="3.5"/>
     <circle cx="230" cy="28" r="8.5" fill="url(#mGold)" stroke="#75500D" stroke-width="1"/>
@@ -637,20 +669,9 @@ CORRIDOR_PERSPECTIVE_SVG = """
 CORRIDOR_PERSPECTIVE_DATA_URI = _svg_to_data_uri(CORRIDOR_PERSPECTIVE_SVG)
 
 
-def _render_entrance_top_bar(lang: str) -> None:
-    """Render compact top-right language toggle on entrance."""
-    t = _get_ui_text(lang)
-    _, right_col = st.columns([6.2, 1.15])
-    with right_col:
-        new_lang = "ar" if lang == "fr" else "fr"
-        if st.button(t["lang_toggle"], key="topbar_lang", use_container_width=True):
-            st.session_state.lang = new_lang
-            st.rerun()
-
-
 def _build_entrance_css(ext_bg_uri: str) -> str:
-    """Build Entrance CSS: harmonized LTR advisor lineup across FR/AR, clean z-order layering,
-    and silky inward-opening 3D mausoleum portal animation (zero 90-degree clipping)."""
+    """Build Entrance CSS: zero runtime blur filters, single GPU-composited walk-through stage
+    matching the hallway doors' silky 60fps zoom, and fixed LTR team positions across FR/AR."""
     return f"""
     <style>
     {SHARED_OFFSCREEN_HIDE_CSS}
@@ -661,54 +682,26 @@ def _build_entrance_css(ext_bg_uri: str) -> str:
         display: none !important;
         height: 0 !important;
     }}
+    html, body,
     [data-testid="stAppViewContainer"],
-    .stApp {{
-        position: relative !important;
-        background: transparent !important;
-        overflow: hidden !important;
-    }}
-    [data-testid="stAppViewContainer"]::before {{
-        content: "";
-        position: fixed;
-        inset: -24px;
-        z-index: 0;
-        background-image: url("{ext_bg_uri}");
-        background-size: cover;
-        background-position: center 42%;
-        background-repeat: no-repeat;
-        filter: blur(7px) saturate(112%);
-        transform: scale(1.06);
-        pointer-events: none;
-    }}
-    [data-testid="stAppViewContainer"]::after {{
-        content: "";
-        position: fixed;
-        inset: 0;
-        z-index: 0;
-        background: radial-gradient(
-            circle at 50% 42%,
-            rgba(250, 246, 240, 0.30) 0%,
-            rgba(250, 246, 240, 0.56) 64%,
-            rgba(228, 214, 192, 0.76) 100%
-        );
-        pointer-events: none;
-    }}
-    [data-testid="stAppViewContainer"] > *,
     [data-testid="stMain"],
     section.main {{
-        position: relative !important;
-        z-index: 2 !important;
-        background: transparent !important;
+        overflow: hidden !important;
+        height: 100vh !important;
+        width: 100vw !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        background: #EFE4D2 !important;
     }}
     [data-testid="stMainBlockContainer"],
     .stMainBlockContainer,
     section.main .block-container,
     .block-container {{
-        padding-top: 0.35rem !important;
-        padding-bottom: 0.3rem !important;
-        padding-left: 1rem !important;
-        padding-right: 1rem !important;
-        max-width: 1360px !important;
+        padding: 0 !important;
+        margin: 0 !important;
+        max-width: 100vw !important;
+        width: 100vw !important;
+        height: 100vh !important;
     }}
     div:has(> iframe[height="0"]) {{
         height: 0 !important;
@@ -718,13 +711,82 @@ def _build_entrance_css(ext_bg_uri: str) -> str:
         overflow: hidden !important;
     }}
 
+    /* Fullscreen single GPU-composited stage (identical technique to hallway corridor!) */
+    .entrance-scene-stage {{
+        position: fixed;
+        inset: 0;
+        width: 100vw;
+        height: 100vh;
+        overflow: hidden;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        background-image:
+            radial-gradient(
+                circle at 50% 42%,
+                rgba(250, 246, 240, 0.24) 0%,
+                rgba(250, 246, 240, 0.50) 64%,
+                rgba(228, 214, 192, 0.72) 100%
+            ),
+            url("{ext_bg_uri}");
+        background-size: cover;
+        background-position: center 42%;
+        background-repeat: no-repeat;
+        z-index: 10;
+        will-change: transform;
+        transform: scale(1) translateZ(0);
+        transition: transform 0.50s cubic-bezier(0.22, 1, 0.36, 1);
+    }}
+    .entrance-scene-stage.walking-through {{
+        transform: scale(2.05) translateZ(0);
+        pointer-events: none;
+    }}
+
+    /* Hide blurred/overlay UI immediately on zoom so GPU runs at locked 60fps */
+    .entrance-scene-stage.walking-through .entrance-floating-controls,
+    .entrance-scene-stage.walking-through .entrance-text-panel,
+    .entrance-scene-stage.walking-through .entrance-enter-cta {{
+        opacity: 0 !important;
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
+        transition: opacity 0.16s ease !important;
+    }}
+
+    .entrance-floating-controls {{
+        position: absolute;
+        top: 16px;
+        right: 20px;
+        z-index: 50;
+        display: flex;
+        gap: 8px;
+    }}
+    .entrance-lang-btn {{
+        background: rgba(255, 252, 246, 0.88);
+        border: 1.5px solid rgba(197, 155, 39, 0.65);
+        color: #0D4F3C;
+        font-weight: 700;
+        font-size: 0.84rem;
+        padding: 8px 16px;
+        border-radius: 12px;
+        cursor: pointer;
+        box-shadow: 0 4px 14px rgba(45, 27, 12, 0.14);
+        transition: background 0.18s ease, transform 0.18s ease, color 0.18s ease;
+    }}
+    .entrance-lang-btn:hover {{
+        background: #0D4F3C;
+        color: #FAF6F0;
+        transform: translateY(-1px);
+    }}
+
     .entrance-container {{
         display: flex;
         flex-direction: column;
         align-items: center;
         text-align: center;
-        margin: 0 auto !important;
-        padding: 0 !important;
+        width: 100%;
+        max-width: 1280px;
+        padding: 0 1rem;
     }}
 
     /* Locked LTR physical stage so FR and AR keep the EXACT same advisor order & gestures */
@@ -735,8 +797,7 @@ def _build_entrance_css(ext_bg_uri: str) -> str:
         justify-content: center;
         gap: 0;
         width: 100%;
-        max-width: 1260px;
-        margin: -0.65rem auto 0.25rem auto;
+        margin: 0 auto 0.35rem auto;
         position: relative;
     }}
     .team-wing {{
@@ -747,40 +808,30 @@ def _build_entrance_css(ext_bg_uri: str) -> str:
         flex-shrink: 0;
         position: relative;
         z-index: 6;
-        will-change: transform, opacity;
-        transition: transform 0.62s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.48s ease;
     }}
     .team-wing.left-wing {{
-        margin-right: clamp(-36px, -2.4vw, -16px);
+        margin-right: clamp(-34px, -2.2vw, -14px);
     }}
     .team-wing.right-wing {{
-        margin-left: clamp(-36px, -2.4vw, -16px);
-    }}
-    .entrance-team-stage.entering .team-wing.left-wing {{
-        transform: translate3d(-46px, 0, 0) scale(1.03);
-        opacity: 0;
-    }}
-    .entrance-team-stage.entering .team-wing.right-wing {{
-        transform: translate3d(46px, 0, 0) scale(1.03);
-        opacity: 0;
+        margin-left: clamp(-34px, -2.2vw, -14px);
     }}
 
-    /* Harmonious heights & clean z-order (outer person in front so welcoming hand is never clipped behind inner person) */
+    /* Harmonious heights & clean z-order (outer person in front so hands are never clipped) */
     .team-figure {{
         display: flex;
         align-items: flex-end;
         justify-content: center;
         margin: 0 clamp(-28px, -1.9vw, -12px);
         position: relative;
-        transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+        transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
     }}
     .team-figure.inner-person {{
         z-index: 8;
-        height: clamp(302px, 51.5vh, 415px);
+        height: clamp(285px, 49vh, 405px);
     }}
     .team-figure.outer-person {{
         z-index: 9;
-        height: clamp(296px, 50.5vh, 408px);
+        height: clamp(278px, 48vh, 398px);
     }}
     .team-figure:hover {{
         transform: translateY(-5px) scale(1.03);
@@ -789,10 +840,9 @@ def _build_entrance_css(ext_bg_uri: str) -> str:
     .team-figure img.cutout-img {{
         height: 100% !important;
         width: auto !important;
-        max-width: 295px !important;
+        max-width: 290px !important;
         object-fit: contain !important;
         object-position: bottom center !important;
-        filter: drop-shadow(0 10px 12px rgba(34, 21, 9, 0.28));
         display: block;
     }}
     /* Mirror left-wing cutouts so all four advisors gesture inward toward the central portal */
@@ -814,10 +864,10 @@ def _build_entrance_css(ext_bg_uri: str) -> str:
         display: block;
     }}
 
-    /* Majestic Mausoleum Portal — Silky inward-opening doors (never vanishes at 90deg!) */
+    /* Majestic Mausoleum Portal — NO CSS drop-shadow filter = silky 60fps zoom */
     .portal-3d {{
         position: relative !important;
-        height: clamp(296px, 51vh, 415px) !important;
+        height: clamp(285px, 49vh, 405px) !important;
         width: auto !important;
         aspect-ratio: 460 / 520;
         margin: 0 !important;
@@ -826,15 +876,8 @@ def _build_entrance_css(ext_bg_uri: str) -> str:
         background-size: 100% 100% !important;
         background-position: center !important;
         background-repeat: no-repeat !important;
-        filter: drop-shadow(0 18px 28px rgba(45, 27, 12, 0.30));
         cursor: pointer !important;
-        transform: scale(1) translateZ(0) !important;
-        transform-origin: 50% 70% !important;
-        will-change: transform;
-        transition: transform 0.68s cubic-bezier(0.32, 0.08, 0.24, 1), filter 0.35s ease !important;
-    }}
-    .portal-3d:hover {{
-        filter: drop-shadow(0 22px 34px rgba(197, 155, 39, 0.44)) !important;
+        filter: none !important;
     }}
     .portal-doorway {{
         position: absolute !important;
@@ -842,7 +885,7 @@ def _build_entrance_css(ext_bg_uri: str) -> str:
         right: 25.2% !important;
         bottom: 5.8% !important;
         left: 25.2% !important;
-        perspective: 1100px !important;
+        perspective: 950px !important;
         perspective-origin: 50% 52% !important;
         overflow: hidden !important;
     }}
@@ -851,7 +894,7 @@ def _build_entrance_css(ext_bg_uri: str) -> str:
         inset: 0 !important;
         background: radial-gradient(circle at 50% 48%, #FFFDF6 0%, #FCE5A2 55%, rgba(212, 168, 67, 0.25) 100%) !important;
         opacity: 0 !important;
-        transition: opacity 0.48s ease !important;
+        transition: opacity 0.34s ease !important;
         pointer-events: none !important;
     }}
     .portal-doorway .door-leaf {{
@@ -874,7 +917,7 @@ def _build_entrance_css(ext_bg_uri: str) -> str:
         transform-style: preserve-3d !important;
         backface-visibility: visible !important;
         will-change: transform;
-        transition: transform 0.62s cubic-bezier(0.22, 1, 0.36, 1) !important;
+        transition: transform 0.42s cubic-bezier(0.22, 1, 0.36, 1) !important;
         pointer-events: none !important;
     }}
     .portal-doorway .door-leaf-left {{
@@ -897,7 +940,7 @@ def _build_entrance_css(ext_bg_uri: str) -> str:
         border-radius: 50%;
         border: 2px solid #E8C563;
         background: radial-gradient(circle, rgba(240, 212, 122, 0.35), rgba(13, 79, 60, 0.72));
-        box-shadow: 0 0 8px rgba(212, 168, 67, 0.45), inset 0 0 0 3px rgba(197, 155, 39, 0.35);
+        box-shadow: inset 0 0 0 3px rgba(197, 155, 39, 0.35);
     }}
     .mausoleum-khatam::before {{
         content: "✦";
@@ -916,7 +959,6 @@ def _build_entrance_css(ext_bg_uri: str) -> str:
         height: 5px;
         border-radius: 2px;
         background: linear-gradient(90deg, #9C7212, #F7E49E, #C59B27, #8A6210);
-        box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
     }}
     .mausoleum-brass-bar.top-bar {{ top: 9%; }}
     .mausoleum-brass-bar.mid-bar {{ top: 66%; }}
@@ -929,54 +971,35 @@ def _build_entrance_css(ext_bg_uri: str) -> str:
         border-radius: 50%;
         border: 2.5px solid #EBC867;
         background: radial-gradient(circle at 35% 35%, #FFF2B8, #A87A14 70%);
-        box-shadow: 0 3px 7px rgba(0, 0, 0, 0.5);
     }}
     .door-leaf-left .mausoleum-ring-knocker {{ right: 14%; }}
     .door-leaf-right .mausoleum-ring-knocker {{ left: 14%; }}
 
-    /* Hover: push both leaves smoothly INWARD into the sanctuary */
     .portal-3d:hover .door-leaf-left {{ transform: rotateY(56deg) !important; }}
     .portal-3d:hover .door-leaf-right {{ transform: rotateY(-56deg) !important; }}
     .portal-3d:hover .door-center-stile,
     .portal-3d.opening .door-center-stile {{
         opacity: 0 !important;
-        transition: opacity 0.16s ease !important;
+        transition: opacity 0.14s ease !important;
     }}
     .portal-3d:hover .portal-glow,
     .portal-3d.opening .portal-glow {{ opacity: 1 !important; }}
 
-    /* Stage 1: Doors push all the way open INWARD cleanly inside the stone doorway */
     .portal-3d.opening .door-leaf-left {{
-        transform: rotateY(98deg) !important;
-        transition: transform 0.56s cubic-bezier(0.22, 1, 0.36, 1) !important;
+        transform: rotateY(102deg) !important;
     }}
     .portal-3d.opening .door-leaf-right {{
-        transform: rotateY(-98deg) !important;
-        transition: transform 0.56s cubic-bezier(0.22, 1, 0.36, 1) !important;
-    }}
-    /* Stage 2: Smooth glide forward into the doorway (keeps shadow intact, zero sudden snap) */
-    .portal-3d.zooming {{
-        z-index: 60 !important;
-        transform: scale(2.05) translateZ(0) !important;
+        transform: rotateY(-102deg) !important;
     }}
 
     .entrance-text-panel {{
-        background: rgba(250, 246, 240, 0.74);
-        backdrop-filter: blur(14px);
-        -webkit-backdrop-filter: blur(14px);
-        border: 1.5px solid rgba(197, 155, 39, 0.45);
+        background: rgba(250, 246, 240, 0.84);
+        border: 1.5px solid rgba(197, 155, 39, 0.48);
         border-radius: 16px;
-        padding: 8px 26px 9px 26px;
-        margin-bottom: 0.45rem;
-        box-shadow: 0 10px 28px rgba(54, 34, 14, 0.12);
+        padding: 9px 26px 10px 26px;
+        margin-bottom: 0.5rem;
+        box-shadow: 0 8px 24px rgba(54, 34, 14, 0.12);
         max-width: 820px;
-        transition: opacity 0.38s ease, transform 0.42s ease;
-    }}
-    .entrance-container.entering .entrance-text-panel,
-    .entrance-container.entering .entrance-enter-cta {{
-        opacity: 0;
-        transform: translateY(10px);
-        pointer-events: none;
     }}
     .entrance-title {{
         margin: 0 0 0.14rem 0 !important;
@@ -1017,7 +1040,7 @@ def _build_entrance_css(ext_bg_uri: str) -> str:
         font-weight: 700;
         cursor: pointer;
         box-shadow: 0 8px 22px rgba(13, 79, 60, 0.28);
-        transition: transform 0.2s ease, box-shadow 0.2s ease, background 0.2s ease, opacity 0.35s ease;
+        transition: transform 0.18s ease, box-shadow 0.18s ease, background 0.18s ease;
     }}
     .entrance-enter-cta:hover {{
         transform: translateY(-2px);
@@ -1089,7 +1112,6 @@ div:has(> iframe[height="0"]) {{
     pointer-events: none;
 }}
 
-/* Ultra-transparent matte frosted top popup — shown ONCE until dismissed permanently */
 .corridor-top-popup {{
     position: absolute;
     top: 16px;
@@ -1601,7 +1623,7 @@ div:has(> iframe[height="0"]) {{
 
 
 def _inject_click_bridge(mode: str) -> None:
-    """Handle silky inward-opening entrance transition, fast hallway transitions, and permanent popup dismissal."""
+    """Handle 60fps single-layer GPU door transitions for both entrance and hallway + permanent popup dismissal."""
     components.html(
         f"""
         <script>
@@ -1625,7 +1647,7 @@ def _inject_click_bridge(mode: str) -> None:
                     setTimeout(function() {{
                         const v = doc.getElementById(VEIL_ID);
                         if (v) v.remove();
-                    }}, 280);
+                    }}, 260);
                 }});
             }}
 
@@ -1641,7 +1663,7 @@ def _inject_click_bridge(mode: str) -> None:
                         pointerEvents: 'none',
                         opacity: '0',
                         background: 'radial-gradient(circle at 50% 46%, #FFFDF5 0%, #F5E5BD 58%, #FAF6F0 100%)',
-                        transition: 'opacity 0.28s ease-in-out',
+                        transition: 'opacity 0.24s ease-in-out',
                     }});
                     doc.body.appendChild(v);
                 }}
@@ -1650,7 +1672,7 @@ def _inject_click_bridge(mode: str) -> None:
                     const stale = doc.getElementById(VEIL_ID);
                     if (stale) {{
                         stale.style.opacity = '0';
-                        setTimeout(function() {{ if (stale.parentNode) stale.remove(); }}, 280);
+                        setTimeout(function() {{ if (stale.parentNode) stale.remove(); }}, 260);
                     }}
                 }}, 1800);
             }}
@@ -1670,33 +1692,49 @@ def _inject_click_bridge(mode: str) -> None:
 
             function bind() {{
                 if ("{mode}" === "entrance") {{
-                    let entering = false;
+                    let navigating = false;
+                    const clickEntranceAction = function(idx) {{
+                        const btns = findActionButtons('mahkama-entrance-actions-anchor');
+                        if (btns[idx] && !btns[idx].disabled) btns[idx].click();
+                    }};
+
+                    const langBtn = doc.getElementById('mahkama-entrance-lang-btn');
+                    if (langBtn) {{
+                        langBtn.onclick = function(ev) {{
+                            ev.stopPropagation();
+                            if (navigating) return;
+                            clickEntranceAction(1);
+                        }};
+                    }}
+
                     const triggerEntranceWalk = function(ev) {{
                         if (ev) ev.stopPropagation();
-                        if (entering) return;
-                        entering = true;
+                        if (navigating) return;
+                        navigating = true;
 
+                        const stage = doc.querySelector('.entrance-scene-stage');
                         const portal = doc.querySelector('.portal-3d');
-                        const stage = doc.querySelector('.entrance-team-stage');
-                        const container = doc.querySelector('.entrance-container');
+                        const doorway = doc.querySelector('.portal-doorway');
 
-                        // Stage 1: Swing both leaves smoothly inward
                         if (portal) portal.classList.add('opening');
 
-                        // Stage 2: Part team, fade text, and glide smoothly into the doorway
-                        setTimeout(function() {{
-                            if (stage) stage.classList.add('entering');
-                            if (container) container.classList.add('entering');
-                            if (portal) portal.classList.add('zooming');
-                        }}, 220);
+                        if (stage && doorway) {{
+                            const sRect = stage.getBoundingClientRect();
+                            const dRect = doorway.getBoundingClientRect();
+                            const cx = (dRect.left - sRect.left) + (dRect.width * 0.5);
+                            const cy = (dRect.top - sRect.top) + (dRect.height * 0.52);
+                            stage.style.transformOrigin = cx + 'px ' + cy + 'px';
+                            setTimeout(function() {{
+                                requestAnimationFrame(function() {{
+                                    stage.classList.add('walking-through');
+                                }});
+                            }}, 85);
+                        }}
 
-                        // Stage 3: Soft luminous veil reaches full opacity BEFORE triggering Streamlit rerun
-                        setTimeout(showTransitionVeil, 480);
+                        setTimeout(showTransitionVeil, 220);
                         setTimeout(function() {{
-                            const btns = findActionButtons('mahkama-entrance-cta-anchor');
-                            const btn = btns[0] || doc.querySelector('[class*="st-key-entrance_real_enter_btn"] button');
-                            if (btn && !btn.disabled) btn.click();
-                        }}, 790);
+                            clickEntranceAction(0);
+                        }}, 450);
                     }};
 
                     const portal = doc.querySelector('.portal-3d');
@@ -1788,7 +1826,7 @@ def _build_standing_advisor_html(desk_key: str, position_cls: str, lang: str) ->
         return (
             f'<div class="team-figure {position_cls}" title="{tooltip}">'
             f'<img src="{img_uri}" alt="{texts["short_name"]}" class="cutout-img" '
-            f'style="max-height:420px;width:auto;display:block;" />'
+            f'style="max-height:410px;width:auto;display:block;" />'
             f'</div>'
         )
     return (
@@ -1800,7 +1838,7 @@ def _build_standing_advisor_html(desk_key: str, position_cls: str, lang: str) ->
 
 
 def render_entrance() -> None:
-    """Render Entrance with fixed LTR team positions across FR/AR and smooth inward-opening portal."""
+    """Render Entrance with fixed LTR team positions across FR/AR and silky 60fps walk-through portal."""
     ext_bg_uri = _get_entrance_background_uri()
     st.markdown(_clean_html(_build_entrance_css(ext_bg_uri)), unsafe_allow_html=True)
 
@@ -1808,10 +1846,6 @@ def render_entrance() -> None:
     t = _get_ui_text(lang)
     text_dir = 'dir="rtl"' if lang == "ar" else 'dir="ltr"'
 
-    _render_entrance_top_bar(lang)
-
-    # Physical order stays IDENTICAL in FR and AR:
-    # Left wing = Mme Nadia (outer, front) + M. Karim (inner) | Portal | Right wing = M. Omar (inner) + Mme Salma (outer, front)
     left_team_html = (
         _build_standing_advisor_html("general", "outer-person", lang)
         + _build_standing_advisor_html("travail", "inner-person", lang)
@@ -1823,50 +1857,61 @@ def render_entrance() -> None:
 
     st.markdown(
         _clean_html(f"""
-        <div class="entrance-container">
-            <div class="entrance-team-stage" dir="ltr">
-                <div class="team-wing left-wing">{left_team_html}</div>
-                <div class="portal-3d"
-                     role="button"
-                     tabindex="0"
-                     style="--portal-frame-bg: url('{MAUSOLEUM_PORTAL_DATA_URI}');">
-                    <div class="portal-doorway">
-                        <div class="portal-glow"></div>
-                        <div class="door-leaf door-leaf-left">
-                            <div class="mausoleum-brass-bar top-bar"></div>
-                            <div class="mausoleum-khatam"></div>
-                            <div class="mausoleum-ring-knocker"></div>
-                            <div class="mausoleum-brass-bar mid-bar"></div>
-                            <div class="mausoleum-brass-bar bot-bar"></div>
+        <div class="entrance-scene-stage">
+            <div class="entrance-floating-controls">
+                <button type="button" id="mahkama-entrance-lang-btn" class="entrance-lang-btn">{t["lang_toggle"]}</button>
+            </div>
+            <div class="entrance-container">
+                <div class="entrance-team-stage" dir="ltr">
+                    <div class="team-wing left-wing">{left_team_html}</div>
+                    <div class="portal-3d"
+                         role="button"
+                         tabindex="0"
+                         style="background-image: url('{MAUSOLEUM_PORTAL_DATA_URI}');">
+                        <div class="portal-doorway">
+                            <div class="portal-glow"></div>
+                            <div class="door-leaf door-leaf-left">
+                                <div class="mausoleum-brass-bar top-bar"></div>
+                                <div class="mausoleum-khatam"></div>
+                                <div class="mausoleum-ring-knocker"></div>
+                                <div class="mausoleum-brass-bar mid-bar"></div>
+                                <div class="mausoleum-brass-bar bot-bar"></div>
+                            </div>
+                            <div class="door-leaf door-leaf-right">
+                                <div class="mausoleum-brass-bar top-bar"></div>
+                                <div class="mausoleum-khatam"></div>
+                                <div class="mausoleum-ring-knocker"></div>
+                                <div class="mausoleum-brass-bar mid-bar"></div>
+                                <div class="mausoleum-brass-bar bot-bar"></div>
+                            </div>
+                            <div class="door-center-stile"></div>
                         </div>
-                        <div class="door-leaf door-leaf-right">
-                            <div class="mausoleum-brass-bar top-bar"></div>
-                            <div class="mausoleum-khatam"></div>
-                            <div class="mausoleum-ring-knocker"></div>
-                            <div class="mausoleum-brass-bar mid-bar"></div>
-                            <div class="mausoleum-brass-bar bot-bar"></div>
-                        </div>
-                        <div class="door-center-stile"></div>
                     </div>
+                    <div class="team-wing right-wing">{right_team_html}</div>
                 </div>
-                <div class="team-wing right-wing">{right_team_html}</div>
+                <div class="entrance-text-panel" {text_dir}>
+                    <h1 class="entrance-title">{t["entrance_title"]}</h1>
+                    <p class="entrance-subtitle">{t["entrance_subtitle"]}</p>
+                    <p class="entrance-slogan">{t["entrance_slogan"]}</p>
+                    <p class="entrance-disclaimer">{t["entrance_disclaimer"]}</p>
+                </div>
+                <button type="button" id="mahkama-enter-cta" class="entrance-enter-cta" {text_dir}>{t["entrance_btn"]}</button>
             </div>
-            <div class="entrance-text-panel" {text_dir}>
-                <h1 class="entrance-title">{t["entrance_title"]}</h1>
-                <p class="entrance-subtitle">{t["entrance_subtitle"]}</p>
-                <p class="entrance-slogan">{t["entrance_slogan"]}</p>
-                <p class="entrance-disclaimer">{t["entrance_disclaimer"]}</p>
-            </div>
-            <button type="button" id="mahkama-enter-cta" class="entrance-enter-cta" {text_dir}>{t["entrance_btn"]}</button>
         </div>
-        <div id="mahkama-entrance-cta-anchor" style="height:0;overflow:hidden;"></div>
+        <div id="mahkama-entrance-actions-anchor" style="height:0;overflow:hidden;"></div>
         """),
         unsafe_allow_html=True,
     )
 
-    if st.button("enter_mahkama", key="entrance_real_enter_btn"):
-        st.session_state.view = "hallway"
-        st.rerun()
+    act_cols = st.columns(2)
+    with act_cols[0]:
+        if st.button("enter_mahkama", key="entrance_real_enter_btn"):
+            st.session_state.view = "hallway"
+            st.rerun()
+    with act_cols[1]:
+        if st.button("toggle_lang", key="entrance_lang_toggle_btn"):
+            st.session_state.lang = "ar" if lang == "fr" else "fr"
+            st.rerun()
 
     _inject_click_bridge("entrance")
 
