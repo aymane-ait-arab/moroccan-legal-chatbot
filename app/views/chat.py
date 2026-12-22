@@ -1,5 +1,6 @@
 """
 Chat View — ChatGPT-style per-desk conversation with:
+- Anti-loop multi-topic PDF/query redirection (tracks visited_desks + stricter PDF keyword threshold)
 - Fast CPU & LLM execution (without modifying src/rag/pipeline.py):
   Groq-first generation with automatic Gemini fallback (skips 30s Gemini read timeouts),
   CPU reranker tuning (RERANK_CANDIDATES=8, max_length=256), top_k=3 (100% Recall@3),
@@ -8,8 +9,6 @@ Chat View — ChatGPT-style per-desk conversation with:
 - Smooth exit transition back to hallway (top bar & sidebar)
 - Reliable hybrid PDF (text + images/scans) & image reading:
   explicit .env loading + PyMuPDF/pypdf/pdfplumber + Gemini multimodal PDF + Groq Vision fallback
-- Smart multi-topic handling: answers the active desk's domain AND proposes direct redirect buttons
-  (carrying question + extracted PDF text) for any other legal code detected
 - Clear per-desk capabilities presentation & adapted advisory note banner for EVERY desk
 - Dedicated orientation advisor Mme Nadia for Guichet N°4
 - Distinct Moroccan office background per desk, matte frosted sidebar toggle, single '+' attach button
@@ -464,18 +463,18 @@ DOMAIN_KEYWORDS = {
         "العمل الليلي", "الأمومة", "مدة الشغل",
     ],
     "doc": [
-        "d.o.c", "obligations et contrats", "obligation", "obligations",
+        "d.o.c", "obligations et contrats",
         "contrat civil", "responsabilité civile", "responsabilite civile",
         "délictuelle", "delictuelle", "quasi-délit", "dommages et intérêts",
-        "dommages-intérêts", "préjudice", "prejudice", "prescription",
+        "dommages-intérêts", "prescription",
         "nullité", "nullite", "résiliation", "resiliation", "dol",
         "vice du consentement", "force majeure", "mise en demeure", "créancier",
         "creancier", "débiteur", "debiteur", "dette", "créance", "creance",
-        "caution", "cautionnement", "bail", "loyer", "locataire", "propriétaire",
+        "caution", "cautionnement", "bail", "locataire", "propriétaire",
         "proprietaire", "vente", "acheteur", "vendeur", "vice caché", "vice cache",
         "prêt", "pret", "mandat", "dépôt", "depot", "nantissement", "gage",
         "enrichissement sans cause", "paiement de l'indu", "contrat de bail",
-        "contrat de vente", "contrats",
+        "contrat de vente",
         "ق.ل.ع", "قانون الالتزامات", "الالتزامات والعقود", "التزام", "الالتزامات",
         "العقود", "المسؤولية المدنية", "المسؤولية التقصيرية", "ضرر", "الضرر",
         "تعويض مدني", "التقادم", "تقادم", "بطلان", "إبطال", "فسخ", "التدليس",
@@ -2012,8 +2011,9 @@ def _generate_assistant_reply(
     attachment_text: str = "",
     attachment_names: list[str] | None = None,
     raw_files: list[dict] | None = None,
+    visited_desks: list[str] | None = None,
 ) -> dict:
-    """Thread-safe assistant reply generator (Groq-first, single-pass retrieval reuse, zero artificial delays)."""
+    """Thread-safe assistant reply generator (anti-loop visited_desks, Groq-first, single-pass retrieval)."""
     attachment_names = list(attachment_names or [])
     requested_lang, clean_question = _extract_language_request(raw_question)
 
@@ -2059,12 +2059,18 @@ def _generate_assistant_reply(
 
     combined_for_scope = f"{clean_question}\n{attachment_text[:5000]}".strip()
 
+    already_visited = set(visited_desks or [])
+    all_visited = sorted(already_visited | {desk})
+
     secondary_desks: list[str] = []
     kw_scores = _keyword_scores(combined_for_scope)
     if desk != "general":
         active_score = kw_scores[desk]
         other_ranked = sorted(
-            [d for d in ("moudawana", "travail", "doc") if d != desk and kw_scores[d] >= 1],
+            [
+                d for d in ("moudawana", "travail", "doc")
+                if d != desk and d not in already_visited and kw_scores[d] >= 1
+            ],
             key=lambda d: kw_scores[d],
             reverse=True,
         )
@@ -2075,6 +2081,7 @@ def _generate_assistant_reply(
                 "content": _build_redirect_only_message(desk, other_ranked[:2], target_lang),
                 "sources": [],
                 "redirect_desks": other_ranked[:2],
+                "redirect_visited_desks": all_visited,
                 "redirect_question": clean_question,
                 "redirect_attachment_text": attachment_text,
                 "redirect_attachments": attachment_names,
@@ -2083,7 +2090,8 @@ def _generate_assistant_reply(
             }
 
         if active_score > 0 and other_ranked:
-            threshold = 1 if attachment_text else 2
+            # Stricter threshold on PDFs to avoid false redirects triggered by generic words
+            threshold = 3 if attachment_text else 2
             secondary_desks = [d for d in other_ranked if kw_scores[d] >= threshold][:2]
 
     try:
@@ -2116,12 +2124,14 @@ def _generate_assistant_reply(
                 top_k=4,
             )
             active_ok, sem_others = _analyze_retrieval_domains(unfiltered, desk)
+            sem_others = [d for d in sem_others if d not in already_visited]
             if not active_ok and sem_others:
                 return {
                     "role": "assistant",
                     "content": _build_redirect_only_message(desk, sem_others[:2], target_lang),
                     "sources": [],
                     "redirect_desks": sem_others[:2],
+                    "redirect_visited_desks": all_visited,
                     "redirect_question": clean_question,
                     "redirect_attachment_text": attachment_text,
                     "redirect_attachments": attachment_names,
@@ -2161,6 +2171,27 @@ def _generate_assistant_reply(
                     f"indique brièvement qu'ils relèvent du bureau spécialisé correspondant.]"
                 )
 
+        if desk != "general" and already_visited:
+            advisor_name, active_spec = ADVISOR_SPECIALTY[desk][target_lang]
+            visited_names = ", ".join(
+                DESK_CONFIG[d][target_lang]["title"] for d in sorted(already_visited) if d in DESK_CONFIG
+            )
+            if target_lang == "ar":
+                gen_parts.append(
+                    f"[تعليمة إلزامية: أنت {advisor_name} وتختص حصراً بـ {active_spec}. "
+                    f"تمت معالجة الجوانب الخاصة بـ ({visited_names}) مسبقاً؛ لا تُعد توجيه المستخدم إلى تلك المكاتب "
+                    f"ولا تكرر مواضيعها. ركّز فقط على الجزء الذي يخص {active_spec} في الوثيقة. "
+                    f"وإذا لم يتضمن الملف أي عنصر ملموس يخص {active_spec}، أخبر المستخدم بذلك باختصار دون اقتراح العودة إلى المكتب السابق.]"
+                )
+            else:
+                gen_parts.append(
+                    f"[Instruction obligatoire : tu es {advisor_name}, spécialiste exclusif de {active_spec}. "
+                    f"Les volets relevant de ({visited_names}) ont DÉJÀ été traités : ne renvoie PAS l'utilisateur "
+                    f"vers ces bureaux et ne répète pas leurs questions. Concentre-toi UNIQUEMENT sur ce qui relève "
+                    f"de {active_spec} dans le document. Si aucun élément concret ne relève de {active_spec}, "
+                    f"indique-le brièvement sans proposer de retourner au bureau précédent.]"
+                )
+
         question_is_ar = _is_rtl(clean_question)
         if target_lang == "ar" and not question_is_ar:
             gen_parts.append("[تعليمة إلزامية: أجب باللغة العربية الفصحى حصراً وبشكل كامل، حتى لو كُتب السؤال أو الوثيقة بالفرنسية.]")
@@ -2178,6 +2209,7 @@ def _generate_assistant_reply(
             "sources": articles,
             "guardrail_triggered": False,
             "redirect_desks": secondary_desks,
+            "redirect_visited_desks": all_visited,
             "redirect_question": clean_question,
             "redirect_attachment_text": attachment_text,
             "redirect_attachments": attachment_names,
@@ -2343,6 +2375,9 @@ def _render_message(msg: dict, idx: int, desk: str, lang: str, t: dict, advisor_
                             st.session_state.pending_question = msg["redirect_question"]
                             st.session_state.pending_attachment_text = msg.get("redirect_attachment_text", "")
                             st.session_state.pending_attachments = msg.get("redirect_attachments", [])
+                            st.session_state.pending_visited_desks = sorted(
+                                set(msg.get("redirect_visited_desks") or []) | {desk}
+                            )
                         st.rerun()
 
         sources = msg.get("sources") or []
@@ -2427,6 +2462,7 @@ def render_chat() -> None:
         pending_att_text = st.session_state.pop("pending_attachment_text", "")
         pending_att_names = st.session_state.pop("pending_attachments", [])
         pending_raw_files = st.session_state.pop("pending_raw_files", [])
+        pending_visited = st.session_state.pop("pending_visited_desks", [])
         st.session_state.pending_question = None
         _cancel_active_job()
         st.session_state.edit_drafts.pop(desk, None)
@@ -2440,6 +2476,7 @@ def render_chat() -> None:
             "attachment_text": pending_att_text,
             "attachment_names": pending_att_names,
             "raw_files": pending_raw_files,
+            "visited_desks": pending_visited,
         }
         st.rerun()
 
@@ -2472,6 +2509,7 @@ def render_chat() -> None:
                     attachment_text=req.get("attachment_text", ""),
                     attachment_names=req.get("attachment_names", []),
                     raw_files=req.get("raw_files", []),
+                    visited_desks=req.get("visited_desks", []),
                 )
                 if not j["cancelled"]:
                     j["result"] = res
@@ -2496,6 +2534,7 @@ def render_chat() -> None:
                 "attachment_text": awaiting.get("attachment_text", ""),
                 "attachment_names": awaiting.get("attachment_names", []),
                 "raw_files": awaiting.get("raw_files", []),
+                "visited_desks": awaiting.get("visited_desks", []),
             }
             st.session_state.active_gen_job = None
             st.session_state.awaiting_reply = None
@@ -2542,6 +2581,7 @@ def render_chat() -> None:
                     st.session_state.pending_attachment_text = draft.get("attachment_text", "")
                     st.session_state.pending_attachments = draft_atts
                     st.session_state.pending_raw_files = draft.get("raw_files", [])
+                    st.session_state.pending_visited_desks = draft.get("visited_desks", [])
                     st.session_state.edit_drafts.pop(desk, None)
                     st.rerun()
         with col_cancel:
@@ -2630,6 +2670,7 @@ def render_chat() -> None:
                 "attachment_text": "",
                 "attachment_names": file_names,
                 "raw_files": raw_files,
+                "visited_desks": [],
             }
             st.rerun()
 
