@@ -223,8 +223,8 @@ python evaluation/finalize_end_to_end.py
 - **🟣 Duo 2 — Frontend & Évaluation (`app/`, `evaluation/`) :**
   - [x] Interface Streamlit complète : Accueil/Couloir, Chat bilingue FR/AR, Dashboard (`app/`)
   - [x] Benchmark 40 questions + évaluation end-to-end (`evaluation/evaluation_summary_final.json`)
-  - [ ] Validation humaine des annotations de fidélité (`faithfulness`)
-  - [ ] Ajouter `streamlit`, `requests` et `FlagEmbedding` dans `requirements.txt`
+  - [X] Validation humaine des annotations de fidélité (`faithfulness`)
+  - [X] Ajouter `streamlit`, `requests` et `FlagEmbedding` dans `requirements.txt`
 
 ---
 
