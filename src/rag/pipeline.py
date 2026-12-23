@@ -372,7 +372,10 @@ Example: ["query 1", "query 2", "query 3"]"""
                     seen.add(key)
 
         reranked = self._rerank_candidates(query, ranked_rrf)
-        return reranked[:top_k]
+        pinned = explicit_hits[:top_k]
+        keys = {(a.get("loi"), a.get("article"), a.get("langue")) for a in pinned}
+        rest = [a for a in reranked if (a.get("loi"), a.get("article"), a.get("langue")) not in keys]
+        return (pinned + rest)[:top_k]
 
     def generate(self, query: str, articles: list[dict], langue: str = "fr") -> str:
         """Generate an answer grounded strictly in the retrieved legal articles."""
