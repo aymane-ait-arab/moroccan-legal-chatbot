@@ -1,22 +1,19 @@
 [theme]
-# Moroccan Institutional Light Theme — Warm Parchment / Emerald / Charcoal
-base = "light"
-primaryColor = "#0D4F3C"        # Emerald green
-backgroundColor = "#FAF6F0"      # Warm cream (parchment)
-secondaryBackgroundColor = "#F2EBE0"  # Soft sand
-textColor = "#1E2421"            # Dark forest (charcoal)
-font = "sans serif"              # System UI stack
+primaryColor = "#0D4F3C"
+backgroundColor = "#FAF6F0"
+secondaryBackgroundColor = "#F0E9DC"
+textColor = "#1E2421"
+font = "sans serif"
+
+[client]
+showErrorDetails = "none"
+toolbarMode = "minimal"
 
 [server]
 headless = true
+maxUploadSize = 10
 enableXsrfProtection = true
+enableCORS = true
 
 [browser]
 gatherUsageStats = false
-
-[runner]
-magicEnabled = true
-
-[client]
-toolbarMode = "minimal"
-showErrorDetails = true

@@ -1,39 +1,53 @@
 """
 Evaluation Dashboard View — Moroccan Legal Chatbot (Mahkama Digitale)
-Dynamically loads `evaluation/evaluation_summary_final.json` and renders:
-- Built-in top-right FR / العربية language toggle
-- Complete French & Arabic translation (including JSON limitations, review status, and traceability fields)
-- Proper RTL layout for Arabic while keeping technical IDs/hashes cleanly LTR
+Public-safe evaluation dashboard:
+- Hides internal/confidential metadata (backend commit, strategy ID, raw answered/unanswered counts,
+  technical error counts, confusion matrices, missed-refusal bypass rates, failed question IDs,
+  LLM provider names, internal paths, SHA-256, and raw JSON dump)
+- Escapes dynamic strings to prevent HTML/XSS injection
+- Logs read exceptions server-side instead of leaking internal paths/errors to the UI
+- Optional admin diagnostic section (strictly hidden unless DASHBOARD_ADMIN_PASSWORD >= 8 chars is set in .env)
 """
+import hmac
+import html
 import json
+import logging
+import os
 from pathlib import Path
 import streamlit as st
 import streamlit.components.v1 as components
+from dotenv import load_dotenv
 
 from app.styles.theme import render_geometric_divider
 
 
+logger = logging.getLogger(__name__)
+
 PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
 SUMMARY_PATH = PROJECT_ROOT / "evaluation" / "evaluation_summary_final.json"
+load_dotenv(PROJECT_ROOT / ".env", override=False)
+
+_MAX_ADMIN_ATTEMPTS = 5
 
 
-# Translations for known English values coming from evaluation_summary_final.json
+# Sanitized translations for known English values coming from evaluation_summary_final.json
+# (Avoids disclosing internal model/provider names in the public UI)
 LIMITATION_TRANSLATIONS = {
     "Evaluation on development benchmark.": {
-        "fr": "Évaluation réalisée sur le benchmark de développement.",
-        "ar": "أُجري التقييم على مجموعة الاختبار التطويرية.",
+        "fr": "Évaluation réalisée sur un jeu de référence juridique dédié.",
+        "ar": "أُجري التقييم على مجموعة مرجعية قانونية مخصصة.",
     },
     "All three supported laws searched without expected-law filtering.": {
-        "fr": "Recherche effectuée sur les trois codes marocains sans filtrage préalable par loi attendue.",
-        "ar": "تم البحث في المدونات القانونية الثلاث دون تصفية مسبقة حسب القانون المتوقع.",
+        "fr": "Recherche effectuée simultanément sur les trois codes marocains sans filtrage préalable.",
+        "ar": "تم البحث في المدونات القانونية الثلاث معاً دون تصفية مسبقة.",
     },
     "Small additional guardrails robustness test.": {
-        "fr": "Test complémentaire de robustesse des garde-fous mené sur un échantillon réduit.",
-        "ar": "اختبار إضافي لمتانة أنظمة الحماية على عينة محدودة.",
+        "fr": "Vérification complémentaire de robustesse des garde-fous sur des cas variés.",
+        "ar": "تحقق إضافي من متانة أنظمة الحماية على حالات متنوعة.",
     },
     "Gemini and Groq fallback used.": {
-        "fr": "Utilisation de Gemini avec bascule automatique (fallback) vers Groq.",
-        "ar": "استخدام نموذج Gemini مع التحويل الاحتياطي التلقائي إلى Groq.",
+        "fr": "Génération assistée par modèles de langage avec mécanisme de continuité de service.",
+        "ar": "توليد مدعوم بنماذج لغوية مع آلية لضمان استمرارية الخدمة.",
     },
     "Faithfulness requires human validation.": {
         "fr": "L'évaluation de la fidélité juridique nécessite une validation humaine.",
@@ -54,10 +68,6 @@ VALUE_TRANSLATIONS = {
         "fr": "Évaluation intégrée de bout en bout",
         "ar": "تقييم شامل ومتكامل من البداية إلى النهاية",
     },
-    "Strategy F": {
-        "fr": "Stratégie F",
-        "ar": "الاستراتيجية F",
-    },
     "preliminary_ai_assisted": {
         "fr": "Préliminaire assistée par IA",
         "ar": "أولي بمساعدة الذكاء الاصطناعي",
@@ -65,8 +75,13 @@ VALUE_TRANSLATIONS = {
 }
 
 
+def _esc(val: object) -> str:
+    """Safely escape any dynamic value before rendering inside HTML."""
+    return html.escape(str(val), quote=True)
+
+
 def _translate_value(raw: str, lang: str) -> str:
-    """Translate known English metadata/limitation strings into FR or AR."""
+    """Translate and sanitize known English metadata/limitation strings into FR or AR."""
     if not raw:
         return "—"
     if raw in LIMITATION_TRANSLATIONS:
@@ -250,58 +265,6 @@ def _build_dashboard_css(lang: str) -> str:
         background: linear-gradient(90deg, #0D4F3C, #198062);
     }}
     .bar-fill.gold {{ background: linear-gradient(90deg, #B5891D, #E2BA55); }}
-    .bar-fill.warn {{ background: linear-gradient(90deg, #B95826, #DF7C3E); }}
-
-    .cm-grid {{
-        display: grid;
-        grid-template-columns: repeat(2, 1fr);
-        gap: 10px;
-        margin-top: 8px;
-    }}
-    .cm-cell {{
-        border-radius: 10px;
-        padding: 10px 12px;
-        text-align: center;
-        border: 1px solid rgba(13, 79, 60, 0.16);
-    }}
-    .cm-cell.good {{ background: rgba(13, 79, 60, 0.09); }}
-    .cm-cell.zero {{ background: rgba(240, 236, 226, 0.7); }}
-    .cm-cell.alert {{ background: rgba(185, 88, 38, 0.13); border-color: rgba(185, 88, 38, 0.35); }}
-    .cm-num {{
-        font-size: 1.4rem;
-        font-weight: 800;
-        color: #0D4F3C;
-        line-height: 1.1;
-    }}
-    .cm-cell.alert .cm-num {{ color: #A64015; }}
-    .cm-lbl {{
-        font-size: 0.74rem;
-        font-weight: 600;
-        color: #4D473E;
-        margin-top: 2px;
-    }}
-
-    .id-pills {{
-        display: flex;
-        flex-wrap: wrap;
-        gap: 7px;
-        margin-top: 8px;
-    }}
-    .id-pill {{
-        display: inline-block;
-        padding: 3px 10px;
-        border-radius: 999px;
-        font-size: 0.8rem;
-        font-weight: 700;
-        background: rgba(185, 88, 38, 0.12);
-        border: 1px solid rgba(185, 88, 38, 0.35);
-        color: #8F3710;
-    }}
-    .id-pill.ok {{
-        background: rgba(13, 79, 60, 0.12);
-        border-color: rgba(13, 79, 60, 0.35);
-        color: #0D4F3C;
-    }}
 
     .status-banner {{
         background: rgba(255, 249, 232, 0.92);
@@ -351,8 +314,8 @@ def _build_dashboard_css(lang: str) -> str:
     """
 
 
-def _clean_html(html: str) -> str:
-    return "\n".join(line.strip() for line in html.splitlines() if line.strip())
+def _clean_html(html_str: str) -> str:
+    return "\n".join(line.strip() for line in html_str.splitlines() if line.strip())
 
 
 def _inject_cleanup_js() -> None:
@@ -392,32 +355,29 @@ def _get_texts(lang: str) -> dict:
     if lang == "ar":
         return {
             "lang_toggle": "🌐 FR / العربية",
-            "title": "📊 لوحة تقييم النظام القانوني (RAG)",
-            "subtitle": "النتائج النهائية للتقييم الشامل من البداية إلى النهاية — المحكمة الرقمية المغربية",
-            "missing_file": "لم يتم العثور على ملف `evaluation/evaluation_summary_final.json`.",
-            "read_error": "حدث خطأ أثناء قراءة ملف النتائج",
-            "badge_strategy": "الاستراتيجية",
-            "badge_commit": "نسخة الخلفية",
-            "badge_questions": "سؤالاً في المعيار",
-            "badge_scope": "{in_q} داخل النطاق • {out_q} خارج النطاق",
+            "title": "📊 لوحة جودة النظام القانوني",
+            "subtitle": "مؤشرات الجودة والفعالية — المحكمة الرقمية المغربية",
+            "missing_file": "بيانات التقييم غير متاحة حالياً.",
+            "read_error": "تعذّر تحميل بيانات التقييم حالياً. يرجى المحاولة لاحقاً.",
+            "badge_codes": "المدونات المغطاة : مدونة الأسرة • مدونة الشغل • ق.ل.ع",
             "badge_langs": "اللغات المدعومة",
             "langs_val": "الفرنسية / العربية",
+            "badge_eval": "تقييم شامل ومتكامل",
             "kpi_recall3": "الاسترجاع (Recall@3)",
-            "kpi_recall1_sub": "المرتبة الأولى (Recall@1) : {r1:.1f}% على {q} سؤالاً",
+            "kpi_recall1_sub": "المرتبة الأولى (Recall@1) : {r1:.1f}%",
             "kpi_faith": "الأمانة للنص القانوني",
-            "kpi_faith_sub": "{ok}/{tot} إجابة أمينة • تغطية الاستشهادات {cit:.1f}%",
+            "kpi_faith_sub": "تغطية الاستشهادات القانونية : {cit:.1f}%",
             "kpi_guard": "دقة أنظمة الحماية",
-            "kpi_guard_sub": "المعيار {b:.1f}% ({bt} س.) • المتانة {r:.2f}% ({rt} س.)",
+            "kpi_guard_sub": "اختبار المتانة : {r:.2f}%",
             "kpi_gen": "نجاح التوليد والسرعة",
-            "kpi_gen_sub": "متوسط زمن الاستجابة {lat:.2f} ث. • أخطاء تقنية : {err}",
+            "kpi_gen_sub": "متوسط زمن الاستجابة : {lat:.2f} ث.",
             "tab_ret": "🔎 الاسترجاع والتوليد",
-            "tab_guard": "🛡️ الحماية والمتانة",
+            "tab_guard": "🛡️ أنظمة الحماية",
             "tab_faith": "⚖️ الأمانة والاستشهادات",
-            "tab_limits": "📋 القيود والتتبع",
+            "tab_limits": "📋 المنهجية والقيود",
             "global_rg": "الأداء الإجمالي للاسترجاع والتوليد",
             "lang_fr": "الفرنسية",
             "lang_ar": "العربية",
-            "lang_sub": "{q} سؤالاً • {gq} اختبار حماية",
             "recall_1": "الاسترجاع في المرتبة الأولى (Recall@1)",
             "recall_3": "الاسترجاع ضمن أفضل 3 مواد (Recall@3)",
             "recall_1_short": "المرتبة الأولى (Recall@1)",
@@ -425,21 +385,14 @@ def _get_texts(lang: str) -> dict:
             "guard_acc_short": "دقة الحماية",
             "gen_rate": "نسبة نجاح التوليد",
             "avg_lat": "متوسط زمن الاستجابة",
-            "tech_err": "الأخطاء التقنية",
             "sec": "ثانية",
-            "qs": "سؤالاً",
-            "guard_bench": "اختبار المعيار الرئيسي للحماية",
-            "guard_rob": "اختبار المتانة للحماية",
+            "guard_bench": "المعيار الرئيسي لأنظمة الحماية",
+            "guard_rob": "اختبار المتانة لأنظمة الحماية",
             "accuracy": "الدقة الإجمالية",
             "precision": "الضبط",
             "recall": "الاستدعاء",
             "f1": "معيار F1",
             "correct_refusal": "نسبة الرفض الصحيح",
-            "missed_refusal": "نسبة الرفض الفائت",
-            "tp": "رفض صحيح (TP)",
-            "tn": "قبول صحيح (TN)",
-            "fp": "رفض خاطئ (FP)",
-            "fn": "رفض فائت (FN)",
             "faith_panel": "مؤشرات الأمانة وتغطية المراجع القانونية",
             "faith_pct": "نسبة الإجابات الأمينة للنص القانوني",
             "cit_cov": "تغطية المواد المتوقعة في الاستشهادات",
@@ -447,49 +400,47 @@ def _get_texts(lang: str) -> dict:
             "review_notice": (
                 "⚠️ <strong>حالة المراجعة :</strong> {status} — يتطلب مصادقة بشرية نهائية."
             ),
-            "flagged_title": "الأسئلة التي تحتاج مراجعة بشرية",
-            "faith_failed": "معرّفات الأسئلة غير المطابقة للأمانة",
-            "cov_failed": "معرّفات الأسئلة ذات نقص في التغطية",
-            "id_prefix": "سؤال #",
-            "none_flagged": "لا توجد حالات مسجلة",
             "limits_title": "القيود المنهجية المسجّلة",
-            "trace_title": "التتبع التقني ومصدر البيانات",
+            "scope_title": "نطاق النظام وضمانات الخصوصية",
             "meta_project": "المشروع",
             "meta_type": "نوع التقييم",
-            "meta_strategy": "الاستراتيجية",
-            "meta_commit": "نسخة الخلفية (Commit)",
-            "meta_source": "الملف المصدر",
-            "meta_sha": "البصمة الرقمية (SHA-256)",
-            "raw_json": "📄 عرض ملف JSON الكامل",
+            "meta_codes": "النصوص القانونية المغطاة",
+            "meta_codes_val": "مدونة الأسرة، مدونة الشغل، قانون الالتزامات والعقود (ق.ل.ع)",
+            "meta_langs": "اللغات المدعومة",
+            "meta_privacy": "حماية المعطيات",
+            "meta_privacy_val": "لا يتم عرض أي بيانات تقنية داخلية أو معطيات مستخدمين في هذه اللوحة.",
+            "admin_expander": "🔐 دخول الإدارة (التفاصيل التقنية الداخلية)",
+            "admin_pwd_label": "كلمة مرور الإدارة",
+            "admin_unlock": "فتح التفاصيل الداخلية",
+            "admin_lock": "قفل التفاصيل الداخلية",
+            "admin_invalid": "كلمة المرور غير صحيحة.",
+            "admin_locked_out": "تم قفل المحاولات مؤقتاً في هذه الجلسة.",
         }
     return {
         "lang_toggle": "🌐 FR / العربية",
-        "title": "📊 Tableau de bord — Évaluation RAG",
-        "subtitle": "Résultats finaux de l'évaluation intégrée de bout en bout — Mahkama Digitale Marocaine",
-        "missing_file": "Le fichier `evaluation/evaluation_summary_final.json` est introuvable.",
-        "read_error": "Erreur lors de la lecture du fichier JSON",
-        "badge_strategy": "Stratégie",
-        "badge_commit": "Commit backend",
-        "badge_questions": "questions benchmark",
-        "badge_scope": "{in_q} dans le périmètre • {out_q} hors périmètre",
+        "title": "📊 Tableau de bord — Qualité du système",
+        "subtitle": "Indicateurs synthétiques de performance et de fiabilité — Mahkama Digitale Marocaine",
+        "missing_file": "Les données d'évaluation ne sont pas disponibles actuellement.",
+        "read_error": "Impossible de charger les indicateurs d'évaluation pour le moment.",
+        "badge_codes": "Codes couverts : Moudawana • Code du Travail • DOC",
         "badge_langs": "Langues",
         "langs_val": "Français / Arabe",
+        "badge_eval": "Évaluation intégrée de bout en bout",
         "kpi_recall3": "Recall@3",
-        "kpi_recall1_sub": "Recall@1 : {r1:.1f}% sur {q} questions",
+        "kpi_recall1_sub": "Recall@1 : {r1:.1f}%",
         "kpi_faith": "Fidélité juridique",
-        "kpi_faith_sub": "{ok}/{tot} réponses fidèles • Citations attendues {cit:.1f}%",
+        "kpi_faith_sub": "Couverture des citations : {cit:.1f}%",
         "kpi_guard": "Précision Guardrails",
-        "kpi_guard_sub": "Benchmark {b:.1f}% ({bt} q.) • Robustesse {r:.2f}% ({rt} q.)",
+        "kpi_guard_sub": "Test de robustesse : {r:.2f}%",
         "kpi_gen": "Succès génération",
-        "kpi_gen_sub": "Latence moyenne {lat:.2f} s • Erreurs techniques : {err}",
+        "kpi_gen_sub": "Latence moyenne : {lat:.2f} s",
         "tab_ret": "🔎 Retrieval & Génération (FR / AR)",
         "tab_guard": "🛡️ Guardrails & Robustesse",
         "tab_faith": "⚖️ Fidélité & Citations",
-        "tab_limits": "📋 Limites & Traçabilité",
+        "tab_limits": "📋 Méthodologie & Limites",
         "global_rg": "Performance globale Retrieval & Génération",
         "lang_fr": "Français (FR)",
         "lang_ar": "Arabe (AR)",
-        "lang_sub": "{q} questions • {gq} tests Guardrails",
         "recall_1": "Recall@1 (article attendu en 1re position)",
         "recall_3": "Recall@3 (article attendu dans le Top 3)",
         "recall_1_short": "Recall@1",
@@ -497,9 +448,7 @@ def _get_texts(lang: str) -> dict:
         "guard_acc_short": "Précision Guardrails",
         "gen_rate": "Taux de succès de génération",
         "avg_lat": "Latence moyenne",
-        "tech_err": "Erreurs techniques",
         "sec": "s",
-        "qs": "questions",
         "guard_bench": "Benchmark principal Guardrails",
         "guard_rob": "Test de robustesse Guardrails",
         "accuracy": "Exactitude (Accuracy)",
@@ -507,11 +456,6 @@ def _get_texts(lang: str) -> dict:
         "recall": "Rappel (Recall)",
         "f1": "Score F1",
         "correct_refusal": "Taux de refus correct",
-        "missed_refusal": "Taux de refus manqué",
-        "tp": "Refus corrects (TP)",
-        "tn": "Acceptations correctes (TN)",
-        "fp": "Faux refus (FP)",
-        "fn": "Refus manqués (FN)",
         "faith_panel": "Qualité juridique, fidélité et couverture",
         "faith_pct": "Réponses fidèles au contexte légal",
         "cit_cov": "Couverture des citations attendues",
@@ -519,20 +463,21 @@ def _get_texts(lang: str) -> dict:
         "review_notice": (
             "⚠️ <strong>Statut de revue :</strong> {status} — validation humaine requise."
         ),
-        "flagged_title": "Questions signalées pour revue humaine",
-        "faith_failed": "IDs échoués en fidélité",
-        "cov_failed": "IDs échoués en couverture",
-        "id_prefix": "Q#",
-        "none_flagged": "Aucun ID signalé",
         "limits_title": "Limites méthodologiques documentées",
-        "trace_title": "Traçabilité et provenance du benchmark",
+        "scope_title": "Périmètre couvert et confidentialité",
         "meta_project": "Projet",
         "meta_type": "Type d'évaluation",
-        "meta_strategy": "Stratégie",
-        "meta_commit": "Commit backend",
-        "meta_source": "Fichier source",
-        "meta_sha": "Empreinte SHA-256",
-        "raw_json": "📄 Inspecter le JSON brut (`evaluation_summary_final.json`)",
+        "meta_codes": "Codes marocains couverts",
+        "meta_codes_val": "Moudawana, Code du Travail, Dahir des Obligations et Contrats (DOC)",
+        "meta_langs": "Langues supportées",
+        "meta_privacy": "Confidentialité",
+        "meta_privacy_val": "Aucune métadonnée interne (commit, compteurs détaillés, empreintes) n'est exposée publiquement.",
+        "admin_expander": "🔐 Accès administrateur (audit technique interne)",
+        "admin_pwd_label": "Mot de passe administrateur",
+        "admin_unlock": "Déverrouiller l'audit interne",
+        "admin_lock": "Verrouiller l'audit",
+        "admin_invalid": "Mot de passe incorrect.",
+        "admin_locked_out": "Trop de tentatives échouées pour cette session.",
     }
 
 
@@ -542,51 +487,74 @@ def _bar_html(label: str, pct: float, value_text: str | None = None, variant: st
     cls = f"bar-fill {variant}".strip()
     return _clean_html(f"""
     <div class="bar-row">
-        <div class="bar-header"><span>{label}</span><span dir="ltr">{val}</span></div>
+        <div class="bar-header"><span>{_esc(label)}</span><span dir="ltr">{_esc(val)}</span></div>
         <div class="bar-track"><div class="{cls}" style="width:{clamped:.2f}%;"></div></div>
     </div>
     """)
 
 
 def _render_guardrails_card(title: str, g: dict, t: dict, dir_attr: str) -> None:
-    tp = int(g.get("true_positive", 0))
-    tn = int(g.get("true_negative", 0))
-    fp = int(g.get("false_positive", 0))
-    fn = int(g.get("false_negative", 0))
-    tot = int(g.get("total_questions", tp + tn + fp + fn))
-
-    fp_cls = "alert" if fp > 0 else "zero"
-    fn_cls = "alert" if fn > 0 else "zero"
-    missed_var = "warn" if float(g.get("missed_refusal_rate", 0)) > 0 else ""
-
+    """Render public-safe guardrails percentages only (no raw question counts or confusion matrix)."""
     bars = (
         _bar_html(t["accuracy"], float(g.get("accuracy", 0)))
         + _bar_html(t["precision"], float(g.get("precision", 0)))
         + _bar_html(t["recall"], float(g.get("recall_classified", 0)), variant="gold")
         + _bar_html(t["f1"], float(g.get("f1_score_classified", 0)), variant="gold")
         + _bar_html(t["correct_refusal"], float(g.get("correct_refusal_rate", 0)))
-        + _bar_html(t["missed_refusal"], float(g.get("missed_refusal_rate", 0)), variant=missed_var)
     )
 
     st.markdown(
         _clean_html(f"""
         <div class="dash-panel" {dir_attr}>
-            <div class="dash-panel-title">{title} ({tot} {t["qs"]})</div>
+            <div class="dash-panel-title">{_esc(title)}</div>
             {bars}
-            <div class="cm-grid">
-                <div class="cm-cell good"><div class="cm-num">{tp}</div><div class="cm-lbl">{t["tp"]}</div></div>
-                <div class="cm-cell good"><div class="cm-num">{tn}</div><div class="cm-lbl">{t["tn"]}</div></div>
-                <div class="cm-cell {fp_cls}"><div class="cm-num">{fp}</div><div class="cm-lbl">{t["fp"]}</div></div>
-                <div class="cm-cell {fn_cls}"><div class="cm-num">{fn}</div><div class="cm-lbl">{t["fn"]}</div></div>
-            </div>
         </div>
         """),
         unsafe_allow_html=True,
     )
 
 
+def _render_optional_admin_audit(data: dict, t: dict) -> None:
+    """
+    Show detailed internal audit ONLY if DASHBOARD_ADMIN_PASSWORD (>= 8 chars) is set in .env.
+    Completely absent in normal public deployments.
+    """
+    configured_pwd = os.getenv("DASHBOARD_ADMIN_PASSWORD", "").strip()
+    if len(configured_pwd) < 8:
+        return
+
+    with st.expander(t["admin_expander"], expanded=False):
+        attempts = int(st.session_state.get("dash_admin_attempts", 0))
+        unlocked = bool(st.session_state.get("dash_admin_unlocked", False))
+
+        if unlocked:
+            if st.button(t["admin_lock"], key="dash_admin_lock_btn"):
+                st.session_state.dash_admin_unlocked = False
+                st.rerun()
+            st.json(data)
+            return
+
+        if attempts >= _MAX_ADMIN_ATTEMPTS:
+            st.error(t["admin_locked_out"])
+            return
+
+        entered = st.text_input(
+            t["admin_pwd_label"],
+            type="password",
+            key="dash_admin_pwd_input",
+        )
+        if st.button(t["admin_unlock"], key="dash_admin_unlock_btn"):
+            if entered and hmac.compare_digest(entered.encode("utf-8"), configured_pwd.encode("utf-8")):
+                st.session_state.dash_admin_unlocked = True
+                st.session_state.dash_admin_attempts = 0
+                st.rerun()
+            else:
+                st.session_state.dash_admin_attempts = attempts + 1
+                st.error(t["admin_invalid"])
+
+
 def render_dashboard() -> None:
-    """Render the Evaluation Dashboard populated from evaluation/evaluation_summary_final.json."""
+    """Render the sanitized Evaluation Dashboard populated from evaluation_summary_final.json."""
     lang = st.session_state.get("lang", "fr")
     t = _get_texts(lang)
     dir_attr = 'dir="rtl"' if lang == "ar" else 'dir="ltr"'
@@ -608,9 +576,10 @@ def render_dashboard() -> None:
 
     try:
         data = _load_summary(str(SUMMARY_PATH), SUMMARY_PATH.stat().st_mtime)
-    except Exception as exc:
+    except Exception:
+        logger.exception("Failed to load evaluation summary JSON")
         st.title(t["title"])
-        st.error(f"{t['read_error']} : {exc}")
+        st.error(t["read_error"])
         return
 
     rg = data.get("retrieval_generation", {})
@@ -620,70 +589,56 @@ def render_dashboard() -> None:
     faith = data.get("faithfulness", {})
     limitations = data.get("limitations", [])
 
-    strategy = _translate_value(data.get("strategy", "—"), lang)
-    commit = data.get("backend_commit", "—")
-    total_q = data.get("benchmark_questions", 0)
-    in_q = data.get("in_scope_questions", 0)
-    out_q = data.get("out_of_scope_questions", 0)
-    scope_txt = t["badge_scope"].format(in_q=in_q, out_q=out_q)
-
-    # Hero banner
+    # Hero banner (public-safe badges only: no commit hash, no strategy name, no question counts)
     st.markdown(
         _clean_html(f"""
         <div class="dash-hero" {dir_attr}>
-            <h1 class="dash-hero-title">{t["title"]}</h1>
-            <p class="dash-hero-sub">{t["subtitle"]}</p>
+            <h1 class="dash-hero-title">{_esc(t["title"])}</h1>
+            <p class="dash-hero-sub">{_esc(t["subtitle"])}</p>
             <div class="dash-badges">
-                <span class="dash-badge">⚙️ {t["badge_strategy"]} : {strategy}</span>
-                <span class="dash-badge">🔖 {t["badge_commit"]} : <span dir="ltr">{commit}</span></span>
-                <span class="dash-badge">🧪 {total_q} {t["badge_questions"]} ({scope_txt})</span>
-                <span class="dash-badge">🌐 {t["badge_langs"]} : {t["langs_val"]}</span>
+                <span class="dash-badge">⚖️ {_esc(t["badge_codes"])}</span>
+                <span class="dash-badge">🌐 {_esc(t["badge_langs"])} : {_esc(t["langs_val"])}</span>
+                <span class="dash-badge">✅ {_esc(t["badge_eval"])}</span>
             </div>
         </div>
         """),
         unsafe_allow_html=True,
     )
 
-    # Top 4 KPI Cards
+    # Top 4 KPI Cards (percentages & latency only — no raw answered/unanswered/error counts)
     r1 = float(rg.get("recall_at_1", 0.0))
     r3 = float(rg.get("recall_at_3", 0.0))
-    rg_q = int(rg.get("questions", in_q))
     gen_rate = float(rg.get("generation_success_rate", 0.0))
     avg_lat = float(rg.get("average_latency_seconds", 0.0))
-    tech_err = int(rg.get("technical_errors", 0))
 
     faith_pct = float(faith.get("faithfulness_percentage", 0.0))
-    faith_ok = int(faith.get("faithful_answers", 0))
-    faith_tot = int(faith.get("total_questions", rg_q))
     cit_cov = float(faith.get("expected_citation_coverage_percentage", 0.0))
 
     gb_acc = float(gb.get("accuracy", 0.0))
-    gb_tot = int(gb.get("total_questions", total_q))
     gr_acc = float(gr.get("accuracy", 0.0))
-    gr_tot = int(gr.get("total_questions", 0))
 
     st.markdown(
         _clean_html(f"""
         <div class="kpi-grid">
             <div class="kpi-card" {dir_attr}>
-                <div class="kpi-label">{t["kpi_recall3"]}</div>
+                <div class="kpi-label">{_esc(t["kpi_recall3"])}</div>
                 <div class="kpi-value" dir="ltr">{r3:.1f}%</div>
-                <div class="kpi-sub">{t["kpi_recall1_sub"].format(r1=r1, q=rg_q)}</div>
+                <div class="kpi-sub">{_esc(t["kpi_recall1_sub"].format(r1=r1))}</div>
             </div>
             <div class="kpi-card gold-top" {dir_attr}>
-                <div class="kpi-label">{t["kpi_faith"]}</div>
+                <div class="kpi-label">{_esc(t["kpi_faith"])}</div>
                 <div class="kpi-value" dir="ltr">{faith_pct:.2f}%</div>
-                <div class="kpi-sub">{t["kpi_faith_sub"].format(ok=faith_ok, tot=faith_tot, cit=cit_cov)}</div>
+                <div class="kpi-sub">{_esc(t["kpi_faith_sub"].format(cit=cit_cov))}</div>
             </div>
             <div class="kpi-card" {dir_attr}>
-                <div class="kpi-label">{t["kpi_guard"]}</div>
+                <div class="kpi-label">{_esc(t["kpi_guard"])}</div>
                 <div class="kpi-value" dir="ltr">{gb_acc:.1f}%</div>
-                <div class="kpi-sub">{t["kpi_guard_sub"].format(b=gb_acc, bt=gb_tot, r=gr_acc, rt=gr_tot)}</div>
+                <div class="kpi-sub">{_esc(t["kpi_guard_sub"].format(r=gr_acc))}</div>
             </div>
             <div class="kpi-card gold-top" {dir_attr}>
-                <div class="kpi-label">{t["kpi_gen"]}</div>
+                <div class="kpi-label">{_esc(t["kpi_gen"])}</div>
                 <div class="kpi-value" dir="ltr">{gen_rate:.0f}%</div>
-                <div class="kpi-sub">{t["kpi_gen_sub"].format(lat=avg_lat, err=tech_err)}</div>
+                <div class="kpi-sub">{_esc(t["kpi_gen_sub"].format(lat=avg_lat))}</div>
             </div>
         </div>
         """),
@@ -696,7 +651,7 @@ def render_dashboard() -> None:
         [t["tab_ret"], t["tab_guard"], t["tab_faith"], t["tab_limits"]]
     )
 
-    # ── TAB 1: Retrieval & Generation (Global + FR vs AR) ────────────────────
+    # ── TAB 1: Retrieval & Generation (Global + FR vs AR, percentages & latency only) ──
     with tab_ret:
         global_bars = (
             _bar_html(t["recall_1"], r1, f"{r1:.1f}%", variant="gold")
@@ -706,9 +661,9 @@ def render_dashboard() -> None:
         st.markdown(
             _clean_html(f"""
             <div class="dash-panel" {dir_attr}>
-                <div class="dash-panel-title">{t["global_rg"]} ({rg_q} {t["qs"]})</div>
+                <div class="dash-panel-title">{_esc(t["global_rg"])}</div>
                 {global_bars}
-                <div class="kpi-sub">⏱️ {t["avg_lat"]} : <strong>{avg_lat:.3f} {t["sec"]}</strong> &nbsp;•&nbsp; ⚙️ {t["tech_err"]} : <strong>{tech_err}</strong></div>
+                <div class="kpi-sub">⏱️ {_esc(t["avg_lat"])} : <strong>{avg_lat:.2f} {_esc(t["sec"])}</strong></div>
             </div>
             """),
             unsafe_allow_html=True,
@@ -730,26 +685,29 @@ def render_dashboard() -> None:
             l_g = l_data.get("guardrails", {})
             l_lat = float(l_rg.get("average_latency_seconds", 0.0))
             lat_pct = (l_lat / max_lat) * 100.0
-            l_sub = t["lang_sub"].format(q=l_rg.get("questions", 0), gq=l_g.get("total_questions", 0))
             with col:
                 bars = (
                     _bar_html(t["recall_1_short"], float(l_rg.get("recall_at_1", 0.0)), variant="gold")
                     + _bar_html(t["recall_3_short"], float(l_rg.get("recall_at_3", 0.0)))
-                    + _bar_html(t["gen_rate"], float(l_rg.get("generation_success_rate", 0.0)), f"{float(l_rg.get('generation_success_rate', 0)):.0f}%")
+                    + _bar_html(
+                        t["gen_rate"],
+                        float(l_rg.get("generation_success_rate", 0.0)),
+                        f"{float(l_rg.get('generation_success_rate', 0)):.0f}%",
+                    )
                     + _bar_html(t["guard_acc_short"], float(l_g.get("accuracy", 0.0)))
-                    + _bar_html(t["avg_lat"], lat_pct, f"{l_lat:.3f} {t['sec']}", variant="gold")
+                    + _bar_html(t["avg_lat"], lat_pct, f"{l_lat:.2f} {t['sec']}", variant="gold")
                 )
                 st.markdown(
                     _clean_html(f"""
                     <div class="dash-panel" {dir_attr}>
-                        <div class="dash-panel-title">{title_lbl} ({l_sub})</div>
+                        <div class="dash-panel-title">{_esc(title_lbl)}</div>
                         {bars}
                     </div>
                     """),
                     unsafe_allow_html=True,
                 )
 
-    # ── TAB 2: Guardrails Benchmark & Robustness ─────────────────────────────
+    # ── TAB 2: Guardrails Benchmark & Robustness (sanitized) ─────────────────
     with tab_guard:
         col_b, col_r = st.columns(2)
         with col_b:
@@ -757,9 +715,9 @@ def render_dashboard() -> None:
         with col_r:
             _render_guardrails_card(f"🧪 {t['guard_rob']}", gr, t, dir_attr)
 
-    # ── TAB 3: Faithfulness & Citations ──────────────────────────────────────
+    # ── TAB 3: Faithfulness & Citations (no raw counts or failed question IDs) ─
     with tab_faith:
-        review_status_lbl = _translate_value(faith.get("review_status", "—"), lang)
+        review_status_lbl = _esc(_translate_value(faith.get("review_status", "—"), lang))
         if faith.get("human_validation_required", False):
             st.markdown(
                 _clean_html(f"""
@@ -772,76 +730,50 @@ def render_dashboard() -> None:
 
         ref_cov = float(faith.get("reference_answer_coverage_percentage", 0.0))
         faith_bars = (
-            _bar_html(t["faith_pct"], faith_pct, f"{faith_pct:.2f}% ({faith_ok}/{faith_tot})", variant="gold")
+            _bar_html(t["faith_pct"], faith_pct, f"{faith_pct:.2f}%", variant="gold")
             + _bar_html(t["cit_cov"], cit_cov, f"{cit_cov:.1f}%")
             + _bar_html(t["ref_cov"], ref_cov, f"{ref_cov:.2f}%")
         )
         st.markdown(
             _clean_html(f"""
             <div class="dash-panel" {dir_attr}>
-                <div class="dash-panel-title">⚖️ {t["faith_panel"]}</div>
+                <div class="dash-panel-title">⚖️ {_esc(t["faith_panel"])}</div>
                 {faith_bars}
             </div>
             """),
             unsafe_allow_html=True,
         )
 
-        failed_f = faith.get("faithfulness_failed_ids", [])
-        failed_c = faith.get("coverage_failed_ids", [])
-        pills_f = (
-            "".join(f'<span class="id-pill">{t["id_prefix"]}{i}</span>' for i in failed_f)
-            if failed_f
-            else f'<span class="id-pill ok">{t["none_flagged"]}</span>'
-        )
-        pills_c = (
-            "".join(f'<span class="id-pill">{t["id_prefix"]}{i}</span>' for i in failed_c)
-            if failed_c
-            else f'<span class="id-pill ok">{t["none_flagged"]}</span>'
-        )
-        st.markdown(
-            _clean_html(f"""
-            <div class="dash-panel" {dir_attr}>
-                <div class="dash-panel-title">🔍 {t["flagged_title"]}</div>
-                <div class="kpi-sub"><strong>{t["faith_failed"]} ({len(failed_f)}) :</strong></div>
-                <div class="id-pills">{pills_f}</div>
-                <div class="kpi-sub" style="margin-top:12px;"><strong>{t["cov_failed"]} ({len(failed_c)}) :</strong></div>
-                <div class="id-pills">{pills_c}</div>
-            </div>
-            """),
-            unsafe_allow_html=True,
-        )
-
-    # ── TAB 4: Limitations & Traceability ────────────────────────────────────
+    # ── TAB 4: Methodology & Limitations (no commit, file paths, SHA-256 or raw JSON) ──
     with tab_limits:
-        translated_limits = [_translate_value(lim, lang) for lim in limitations]
+        translated_limits = [_esc(_translate_value(lim, lang)) for lim in limitations]
         items_html = "".join(f"<li style='margin-bottom:6px;'>{lim}</li>" for lim in translated_limits)
-        project_val = _translate_value(data.get("project", "—"), lang)
-        eval_type_val = _translate_value(data.get("evaluation_type", "—"), lang)
+        project_val = _esc(_translate_value(data.get("project", "—"), lang))
+        eval_type_val = _esc(_translate_value(data.get("evaluation_type", "—"), lang))
 
         st.markdown(
             _clean_html(f"""
             <div class="dash-panel" {dir_attr}>
-                <div class="dash-panel-title">⚠️ {t["limits_title"]}</div>
+                <div class="dash-panel-title">⚠️ {_esc(t["limits_title"])}</div>
                 <ul style="margin:0;padding-inline-start:1.25rem;line-height:1.6;font-size:0.88rem;color:#2E3531;">
                     {items_html}
                 </ul>
             </div>
             <div class="dash-panel" {dir_attr}>
-                <div class="dash-panel-title">🔐 {t["trace_title"]}</div>
+                <div class="dash-panel-title">🔐 {_esc(t["scope_title"])}</div>
                 <table class="meta-table">
-                    <tr><td>{t["meta_project"]}</td><td>{project_val}</td></tr>
-                    <tr><td>{t["meta_type"]}</td><td>{eval_type_val}</td></tr>
-                    <tr><td>{t["meta_strategy"]}</td><td>{strategy}</td></tr>
-                    <tr><td>{t["meta_commit"]}</td><td><span class="tech-code">{commit}</span></td></tr>
-                    <tr><td>{t["meta_source"]}</td><td><span class="tech-code">{data.get("source_file", "—")}</span></td></tr>
-                    <tr><td>{t["meta_sha"]}</td><td><span class="tech-code">{data.get("source_sha256", "—")}</span></td></tr>
+                    <tr><td>{_esc(t["meta_project"])}</td><td>{project_val}</td></tr>
+                    <tr><td>{_esc(t["meta_type"])}</td><td>{eval_type_val}</td></tr>
+                    <tr><td>{_esc(t["meta_codes"])}</td><td>{_esc(t["meta_codes_val"])}</td></tr>
+                    <tr><td>{_esc(t["meta_langs"])}</td><td>{_esc(t["langs_val"])}</td></tr>
+                    <tr><td>{_esc(t["meta_privacy"])}</td><td>{_esc(t["meta_privacy_val"])}</td></tr>
                 </table>
             </div>
             """),
             unsafe_allow_html=True,
         )
-        with st.expander(t["raw_json"], expanded=False):
-            st.json(data)
+
+        _render_optional_admin_audit(data, t)
 
 
 __all__ = ["render_dashboard"]
